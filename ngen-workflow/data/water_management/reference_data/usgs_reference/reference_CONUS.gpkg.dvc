@@ -1,0 +1,17 @@
+meta:
+  source: USGS reference_CONUS.gpkg (NHDPlus), CONUS
+  source_layer: reference_flowline
+  source_sha256: 1e4dc648e17450fcaed2a2b368d13ffb359e83d1d7186420e92e4960e72f8c86
+md5: 7c4dcac69eb4fb380f69c874678afa85
+frozen: true
+deps:
+- etag: 2cb9f3f7052b30ff72b8301703c0c7a8-364
+  size: 3046084608
+  hash: md5
+  path: 
+    remote://water_management/reference_data/usgs_reference/reference_CONUS.gpkg
+outs:
+- md5: a05212ac1368da2f6498d29f4791af35
+  size: 3046084608
+  hash: md5
+  path: reference_CONUS.gpkg

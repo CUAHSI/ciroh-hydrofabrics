@@ -1,0 +1,4 @@
+# Water-management NOAA v2.2 reference, VPU 14.
+# No correction instructions are currently specified; topology validation is not implied.
+# Keep reference_corrections.enabled false until verified corrections are added.
+flowpath_id,reverse_flow_direction,flowpath_toid,lengthkm,areasqkm,totdasqkm,pathlength,streamorder,geometry

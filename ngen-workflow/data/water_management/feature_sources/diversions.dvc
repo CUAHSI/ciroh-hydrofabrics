@@ -1,0 +1,14 @@
+md5: ff38c7a4e82286e7f1c28d73a7d65755
+frozen: true
+deps:
+- md5: d05415827d5d8b5e725404864fc779ec.dir
+  size: 91292
+  nfiles: 1
+  hash: md5
+  path: remote://water_management/feature_sources/diversions
+outs:
+- md5: 649b2891cb9b0029b036c179ffa38487.dir
+  size: 91292
+  nfiles: 1
+  hash: md5
+  path: diversions

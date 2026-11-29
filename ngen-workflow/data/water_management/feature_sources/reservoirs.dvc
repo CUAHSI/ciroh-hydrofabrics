@@ -1,0 +1,14 @@
+md5: 9dd68c06aec1b5d6f3d3c0e1b04533e2
+frozen: true
+deps:
+- md5: da515fa365422ff81f97211c15b385ff.dir
+  size: 1942707
+  nfiles: 2
+  hash: md5
+  path: remote://water_management/feature_sources/reservoirs
+outs:
+- md5: 43ba23c39517b5c11f1f513faeada9f1.dir
+  size: 1942707
+  nfiles: 2
+  hash: md5
+  path: reservoirs

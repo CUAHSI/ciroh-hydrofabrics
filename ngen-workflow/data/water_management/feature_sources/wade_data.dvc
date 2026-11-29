@@ -1,0 +1,14 @@
+md5: cf2ee5eb094374fdedaed6391927da9d
+frozen: true
+deps:
+- md5: 38773e0ac80001c7b82c1ef6bfbca15f.dir
+  size: 384582300
+  nfiles: 12
+  hash: md5
+  path: remote://water_management/feature_sources/wade_data
+outs:
+- md5: a37072f0b3c8aeed857ebfc8136a8c07.dir
+  size: 384582300
+  nfiles: 12
+  hash: md5
+  path: wade_data

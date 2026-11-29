@@ -1,0 +1,36 @@
+# Water-management test pipeline on a small domain inside one VPU.
+# Same stages and settings as pipelines/water_management, with a `subset` stage after `prepare`
+# that keeps only the network draining the domain polygon, and a `subset_inputs` stage that clips
+# the diversion/reservoir sources to that network. Outputs: ngen-workflow/output/water_management_subset/<domain.name>/
+vpuid: "14"          # VPU of the NOAA v2.2 reference inputs
+raster_prefix: "14"  # NHDSnapshot FAC/FDR/DEM folder for this VPU
+domain:
+  name: strawberry_14060004
+  boundary: data/water_management/domains/strawberry_14060004/strawberry_14060004.shp  # relative to ngen-workflow
+  outlet_id: ""      # empty: keep the polygon's largest outlet; or a flowpath id such as 11982495
+reference_corrections:
+  enabled: false
+  topology_csv: data/water_management/corrections/topology.csv
+refactor:
+  split_flines_meters: 10000
+  collapse_flines_meters: 1000
+  collapse_flines_main_meters: 1000
+  simplify_tolerance_meters: 400
+aggregate:
+  ideal_size_sqkm: 5
+  min_length_km: 0.5
+  min_area_sqkm: 1
+water_management:
+  enabled: true
+  snap_meters: 1000
+  usgs_reference_gpkg: data/water_management/reference_data/usgs_reference/reference_CONUS.gpkg
+  usgs_reference_layer: reference_flowline
+  source_crs: EPSG:4326                  # CRS of the diversion/reservoir source coordinates
+  reservoir_search_radius_m: 1000        # search radius for the reservoir's flowpath
+  lakepond_chain_max_steps: 20           # max downstream steps when following LakePond reaches
+  diversion_fallback_min_streamorder: 3  # nearest-reach fallback for unnamed diversions
+  lake_wbareatype: LakePond              # USGS wbareatype value marking lake/pond reaches
+  name_prefixes: ["east ", "west ", "north ", "south ", "upper ", "lower "]
+  name_suffixes: [" river", " creek", " stream", " wash", " arroyo", " fork", " branch"]
+  reservoir_extra_prefixes: ["middle fork of ", "middle ", "offstream ", "off-stream "]
+  reservoir_extra_suffixes: [" canal"]

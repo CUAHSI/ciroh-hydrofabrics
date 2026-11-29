@@ -1,0 +1,252 @@
+# Water-management test pipeline on a small domain (see params.yaml and README.md).
+# Stage commands match pipelines/water_management/dvc.yaml except for:
+#   - outputs under output/water_management_subset/${domain.name}/;
+#   - `subset`, which cuts the prepared VPU reference to the network draining the domain;
+#   - `subset_inputs`, which clips the diversion/reservoir sources to that network;
+#   - `reference_corrections` and `water_management`, which read the subset reference.
+stages:
+  prepare:
+    cmd: >
+      docker compose run --rm hydrofabric ./bash/prepare_reference_gpkg.sh
+      ${vpuid}
+      /ngen-workflow/data/superconus/v2.2/divides/vpuid_${vpuid}.parquet
+      /ngen-workflow/data/superconus/v2.2/flowpaths/vpuid_${vpuid}.parquet
+      /ngen-workflow/data/superconus/hydrolocations/vpuid_${vpuid}.parquet
+      /ngen-workflow/data/superconus/v2.2/network/vpuid_${vpuid}.parquet
+      /ngen-workflow/output/water_management_subset/${domain.name}/reference/vpu
+    deps:
+      - ../../ngen-workflow/bash/prepare_reference_gpkg.sh
+      - ../../ngen-workflow/data/superconus/v2.2/divides/vpuid_${vpuid}.parquet
+      - ../../ngen-workflow/data/superconus/v2.2/flowpaths/vpuid_${vpuid}.parquet
+      - ../../ngen-workflow/data/superconus/hydrolocations/vpuid_${vpuid}.parquet
+      - ../../ngen-workflow/data/superconus/v2.2/network/vpuid_${vpuid}.parquet
+    outs:
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/reference/vpu/reference_hydrofabric.gpkg
+  subset:
+    # Keep the domain's largest outlet (or domain.outlet_id) and everything upstream; outlet toid -> 0.
+    cmd: >
+      docker compose run --rm hydrofabric ./bash/run-subset-reference.sh
+      /ngen-workflow/output/water_management_subset/${domain.name}/reference/vpu/reference_hydrofabric.gpkg
+      /ngen-workflow/${domain.boundary}
+      /ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_subset.gpkg
+      ${domain.outlet_id}
+    params:
+      - domain.boundary
+      - domain.outlet_id
+    deps:
+      - ../../ngen-workflow/bash/run-subset-reference.sh
+      - ../../ngen-workflow/Python/subset_reference.py
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/reference/vpu/reference_hydrofabric.gpkg
+      - ../../ngen-workflow/data/water_management/domains/${domain.name}/
+    outs:
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_subset.gpkg
+  subset_inputs:
+    # Diversion and reservoir points outside the subset would otherwise be linked to its edge reaches.
+    cmd: >
+      docker compose run --rm hydrofabric ./bash/run-subset-water-management-inputs.sh
+      /ngen-workflow/data/water_management
+      /ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_subset.gpkg
+      /ngen-workflow/output/water_management_subset/${domain.name}/water_management_inputs
+      ${water_management.source_crs}
+    params:
+      - water_management.source_crs
+    deps:
+      - ../../ngen-workflow/bash/run-subset-water-management-inputs.sh
+      - ../../ngen-workflow/Python/subset_water_management_inputs.py
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_subset.gpkg
+      - ../../ngen-workflow/data/water_management/feature_sources/wade_data/
+      - ../../ngen-workflow/data/water_management/feature_sources/diversions/
+      - ../../ngen-workflow/data/water_management/feature_sources/reservoirs/
+      - ../../ngen-workflow/data/water_management/reference_data/wbd/
+    outs:
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/water_management_inputs
+  reference_corrections:
+    # Output follows the stage name; when disabled, it is copied unchanged from subset.
+    cmd: >
+      docker compose run --rm hydrofabric ./bash/run-topology-fix.sh
+      /ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_subset.gpkg
+      /ngen-workflow/${reference_corrections.topology_csv}
+      /ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
+      ${reference_corrections.enabled}
+    params:
+      - reference_corrections.enabled
+      - reference_corrections.topology_csv
+    deps:
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_subset.gpkg
+      - ../../ngen-workflow/bash/run-topology-fix.sh
+      - ../../ngen-workflow/Python/topology_fix.py
+      - ../../ngen-workflow/${reference_corrections.topology_csv}
+    outs:
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
+  build_fac_vrt:
+    cmd: >
+      docker compose run --rm hydrofabric -lc
+      "mkdir -p /ngen-workflow/output/water_management_subset/${domain.name}/rasters &&
+      gdalbuildvrt
+      /ngen-workflow/output/water_management_subset/${domain.name}/rasters/${raster_prefix}_fac.vrt
+      /ngen-workflow/data/NHDSnapshot/FAC/${raster_prefix}/*"
+    deps:
+      - ../../ngen-workflow/data/NHDSnapshot/FAC/${raster_prefix}/
+    outs:
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/rasters/${raster_prefix}_fac.vrt
+  build_fdr_vrt:
+    cmd: >
+      docker compose run --rm hydrofabric -lc
+      "mkdir -p /ngen-workflow/output/water_management_subset/${domain.name}/rasters &&
+      gdalbuildvrt
+      /ngen-workflow/output/water_management_subset/${domain.name}/rasters/${raster_prefix}_fdr.vrt
+      /ngen-workflow/data/NHDSnapshot/FDR/${raster_prefix}/*"
+    deps:
+      - ../../ngen-workflow/data/NHDSnapshot/FDR/${raster_prefix}/
+    outs:
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/rasters/${raster_prefix}_fdr.vrt
+  refactor:
+    cmd: >
+      docker compose run --rm hydrofabric ./bash/run-refactor.sh
+      /ngen-workflow/output/water_management_subset/${domain.name}/rasters/${raster_prefix}_fac.vrt
+      /ngen-workflow/output/water_management_subset/${domain.name}/rasters/${raster_prefix}_fdr.vrt
+      /ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
+      /ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_refactored.gpkg
+      ${refactor.split_flines_meters}
+      ${refactor.collapse_flines_meters}
+      ${refactor.collapse_flines_main_meters}
+      ${refactor.simplify_tolerance_meters}
+    params:
+      - refactor.split_flines_meters
+      - refactor.collapse_flines_meters
+      - refactor.collapse_flines_main_meters
+      - refactor.simplify_tolerance_meters
+    deps:
+      - ../../ngen-workflow/bash/run-refactor.sh
+      - ../../ngen-workflow/R/refactor.r
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/rasters/${raster_prefix}_fac.vrt
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/rasters/${raster_prefix}_fdr.vrt
+    outs:
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_refactored.gpkg
+  aggregate:
+    cmd: >
+      docker compose run --rm hydrofabric ./bash/run-aggregate.sh
+      /ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_refactored.gpkg
+      /ngen-workflow/output/water_management_subset/${domain.name}/aggregate/aggregate_outlets.gpkg
+      /ngen-workflow/output/water_management_subset/${domain.name}/aggregate/aggregate_distribution.gpkg
+      ${aggregate.ideal_size_sqkm}
+      ${aggregate.min_length_km}
+      ${aggregate.min_area_sqkm}
+    params:
+      - aggregate.ideal_size_sqkm
+      - aggregate.min_length_km
+      - aggregate.min_area_sqkm
+    deps:
+      - ../../ngen-workflow/R/aggregate.Rmd
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_refactored.gpkg
+    outs:
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/aggregate/aggregate_outlets.gpkg
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/aggregate/aggregate_distribution.gpkg
+  hfngen:
+    cmd: >
+      docker compose run --rm hydrofabric ./bash/run-hfngen.sh
+      /ngen-workflow/output/water_management_subset/${domain.name}/aggregate/aggregate_distribution.gpkg
+      /ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_refactored.gpkg
+      /ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric.gpkg
+    deps:
+      - ../../ngen-workflow/R/hfngen.Rmd
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/aggregate/aggregate_distribution.gpkg
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_refactored.gpkg
+    outs:
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric.gpkg
+  minimal_attributes:
+    cmd: >
+      docker compose run --rm hydrofabric ./bash/run-minimal-attributes.sh
+      /ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric.gpkg
+      /ngen-workflow/data/superconus/gridded/ISLTYP.tif
+      /ngen-workflow/data/superconus/gridded/IVGTYP.tif
+      /ngen-workflow/data/superconus/derived/CONUS_imp_240.tif
+      /ngen-workflow/data/superconus/tabular/nwm_gw_basins.parquet
+      /ngen-workflow/data/superconus/tabular/riverml_channel_geometry_with_ahg.parquet
+      ${vpuid}
+      /ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric_attributes.gpkg
+    deps:
+      - ../../ngen-workflow/R/minimal_attributes.Rmd
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric.gpkg
+      - ../../ngen-workflow/data/superconus/gridded/ISLTYP.tif
+      - ../../ngen-workflow/data/superconus/gridded/IVGTYP.tif
+      - ../../ngen-workflow/data/superconus/derived/CONUS_imp_240.tif
+      - ../../ngen-workflow/data/superconus/tabular/nwm_gw_basins.parquet
+      - ../../ngen-workflow/data/superconus/tabular/riverml_channel_geometry_with_ahg.parquet
+    outs:
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric_attributes.gpkg
+  vaa:
+    cmd: >
+      docker compose run --rm hydrofabric ./bash/run-vaa.sh
+      /ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric_attributes.gpkg
+      /ngen-workflow/data/superconus/gridded/soil/
+      /ngen-workflow/data/superconus/tabular/nwm_gw_basins.parquet
+      /ngen-workflow/data/NHDSnapshot/DEM/${raster_prefix}/dem${raster_prefix}.vrt
+      /ngen-workflow/data/superconus/gridded/slope.tif
+    deps:
+      - ../../ngen-workflow/bash/run-vaa.sh
+      - ../../ngen-workflow/R/vaa.r
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric_attributes.gpkg
+      - ../../ngen-workflow/data/superconus/gridded/soil/
+      - ../../ngen-workflow/data/superconus/tabular/nwm_gw_basins.parquet
+      - ../../ngen-workflow/data/NHDSnapshot/DEM/${raster_prefix}/
+      - ../../ngen-workflow/data/NHDSnapshot/DEM/${raster_prefix}/dem${raster_prefix}.vrt
+      - ../../ngen-workflow/data/superconus/gridded/slope.tif
+    outs:
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric_vaa.gpkg
+  reconcile:
+    cmd: >
+      docker compose run --rm hydrofabric ./bash/run-reconcile.sh
+      /ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric_vaa.gpkg
+      ${vpuid}
+      /ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric_reconciled.gpkg
+      /ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
+      /ngen-workflow/data/superconus/vector/nwm_lakes.gpkg
+    deps:
+      - ../../ngen-workflow/R/reconcile.Rmd
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric_vaa.gpkg
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
+      - ../../ngen-workflow/data/superconus/vector/nwm_lakes.gpkg
+    outs:
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric_reconciled.gpkg
+  water_management:
+    # Experiment 1: water management after reconcile, as in the VPU pipeline.
+    # Reads the subset reference and the clipped sources from subset_inputs.
+    cmd: >
+      docker compose run --rm -v "$PWD/params.yaml:/params/params.yaml:ro" hydrofabric ./bash/run-water-management.sh
+      /ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_subset.gpkg
+      /ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric_reconciled.gpkg
+      /ngen-workflow/${water_management.usgs_reference_gpkg}
+      /ngen-workflow/output/water_management_subset/${domain.name}/water_management_inputs
+      ${vpuid}
+      /ngen-workflow/output/water_management_subset/${domain.name}/water_management/usgs_flowpath_attributes.csv
+      /ngen-workflow/output/water_management_subset/${domain.name}/water_management/water_management_points.gpkg
+      /ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric_water_management.gpkg
+      /params/params.yaml
+      ${water_management.enabled}
+    params:
+      - water_management.enabled
+      - water_management.snap_meters
+      - water_management.usgs_reference_gpkg
+      - water_management.usgs_reference_layer
+      - water_management.source_crs
+      - water_management.reservoir_search_radius_m
+      - water_management.lakepond_chain_max_steps
+      - water_management.diversion_fallback_min_streamorder
+      - water_management.lake_wbareatype
+      - water_management.name_prefixes
+      - water_management.name_suffixes
+      - water_management.reservoir_extra_prefixes
+      - water_management.reservoir_extra_suffixes
+    deps:
+      - ../../ngen-workflow/bash/run-water-management.sh
+      - ../../ngen-workflow/Python/water_management.py
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/reference/reference_hydrofabric_subset.gpkg
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric_reconciled.gpkg
+      - ../../ngen-workflow/${water_management.usgs_reference_gpkg}
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/water_management_inputs
+    outs:
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/water_management/usgs_flowpath_attributes.csv
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/water_management/water_management_points.gpkg
+      - ../../ngen-workflow/output/water_management_subset/${domain.name}/ngen/ngen_hydrofabric_water_management.gpkg

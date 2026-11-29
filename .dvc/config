@@ -16,3 +16,6 @@
 ['remote "cache"']
     url = s3://ciroh-data/6f34b7b0600449e581085db1d31cb8d7/data/contents/
     profile = hydroshare
+['remote "water_management"']
+    url = s3://ciroh-data/af2d919ac7d04df4a68264ebb8078ac2/data/contents/
+    profile = hydroshare

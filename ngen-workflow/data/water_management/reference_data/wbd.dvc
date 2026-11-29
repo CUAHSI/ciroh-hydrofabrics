@@ -1,0 +1,14 @@
+md5: 7933efc32761d12cae8b7bb9b0722dbe
+frozen: true
+deps:
+- md5: 4492ecd10c7e24dc6e7faf2f7fd5d517.dir
+  size: 1754239
+  nfiles: 4
+  hash: md5
+  path: remote://water_management/reference_data/wbd
+outs:
+- md5: 9c40dcdb70db50adb08d0fdbe2bf9343.dir
+  size: 1754239
+  nfiles: 4
+  hash: md5
+  path: wbd
