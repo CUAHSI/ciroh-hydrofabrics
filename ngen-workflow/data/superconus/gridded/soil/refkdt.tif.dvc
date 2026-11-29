@@ -1,6 +1,6 @@
-md5: d5b56c05033409fb5757a18fe88f114d
+md5: 90d4458794ceda4af9f117630b3a2c68
 deps:
-- etag: 7c7e3b436eb85d54558744c46e752620-1
+- etag: 2c358fbdb3e19521c1f297d8f8c62d36
   size: 219379
   hash: md5
   path: remote://supporting/gridded/refkdt.tif
@@ -8,3 +8,4 @@ outs:
 - md5: 2c358fbdb3e19521c1f297d8f8c62d36
   hash: md5
   path: refkdt.tif
+  size: 219379

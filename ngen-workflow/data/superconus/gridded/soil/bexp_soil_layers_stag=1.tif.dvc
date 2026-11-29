@@ -1,6 +1,6 @@
-md5: 826e09208cddad822cf8eb7be8e0076a
+md5: afae573127764b060e0bbbd60616be2f
 deps:
-- etag: 532be21c4790adec1dea2835746b02bb-1
+- etag: 10f44212f30ace288b64498916314480
   size: 2576608
   hash: md5
   path: remote://supporting/gridded/bexp_soil_layers_stag=1.tif
@@ -8,3 +8,4 @@ outs:
 - md5: 10f44212f30ace288b64498916314480
   hash: md5
   path: bexp_soil_layers_stag=1.tif
+  size: 2576608

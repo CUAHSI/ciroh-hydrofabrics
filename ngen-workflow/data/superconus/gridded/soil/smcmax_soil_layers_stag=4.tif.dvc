@@ -1,9 +1,11 @@
-md5: e73a67e11374744a2ef07b257bc547f1
+md5: 58d473eb0e604724b68a3e1291e930be
 deps:
-- etag: 5777c32dfe58349b4191b45159afa829-1
+- etag: 0bfd9a08fb10101a8d821034db73ecfb
   size: 2547819
   hash: md5
   path: remote://supporting/gridded/smcmax_soil_layers_stag=4.tif
 outs:
 - hash: md5
   path: smcmax_soil_layers_stag=4.tif
+  md5: 0bfd9a08fb10101a8d821034db73ecfb
+  size: 2547819

@@ -1,9 +1,11 @@
-md5: 29ffef73841b97f7450635e644f5a980
+md5: 2868f65f6684c8c19d5c8021cfec7b0d
 deps:
-- etag: c1154c17b75c45b2be84f8b4c258439e-1
+- etag: cef114371f1c621ce5e494221e281fdf
   size: 890721
   hash: md5
   path: remote://supporting/gridded/cwpvt.tif
 outs:
 - hash: md5
   path: cwpvt.tif
+  md5: cef114371f1c621ce5e494221e281fdf
+  size: 890721

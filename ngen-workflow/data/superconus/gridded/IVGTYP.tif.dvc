@@ -1,9 +1,11 @@
-md5: c850938a8b46dc2d84da902d3d26061a
+md5: 43aff4b32bb09afdb32f97c305ed1b73
 deps:
-- etag: 6279c8a205c40d199d697c58f62562f3-1
+- etag: 175e62422240bc9c5ea8d633452ea8cb
   size: 3358400
   hash: md5
   path: remote://supporting/gridded/IVGTYP.tif
 outs:
 - hash: md5
   path: IVGTYP.tif
+  md5: 175e62422240bc9c5ea8d633452ea8cb
+  size: 3358400

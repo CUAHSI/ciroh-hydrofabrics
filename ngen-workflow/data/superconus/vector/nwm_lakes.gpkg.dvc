@@ -1,10 +1,12 @@
-md5: 409f4245bccc9ea174d637a26bd1aab8
+md5: 413ec12501bfefa1e2769631a94f798d
 frozen: true
 deps:
-- etag: 3ccda0436860dd0fc13f0112aa64454f-1
+- etag: 1ac834f533947fd4fd77c356cb200dd4
   size: 1732608
   hash: md5
   path: remote://v2.3/vector/nwm_lakes.gpkg
 outs:
 - hash: md5
   path: nwm_lakes.gpkg
+  md5: 1ac834f533947fd4fd77c356cb200dd4
+  size: 1732608

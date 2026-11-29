@@ -1,9 +1,11 @@
-md5: 6431a98c077881b50a14c8b439a56082
+md5: 5cc1981a9713c69368f1511ded23a565
 deps:
-- etag: 13f9e386eb268683ebaa592725f29142-3
+- etag: d6d5f68e829f9881066cba9758e04fec
   size: 291729883
   hash: md5
   path: remote://supporting/derived/CONUS_imp_240.tif
 outs:
 - hash: md5
   path: CONUS_imp_240.tif
+  md5: d6d5f68e829f9881066cba9758e04fec
+  size: 291729883

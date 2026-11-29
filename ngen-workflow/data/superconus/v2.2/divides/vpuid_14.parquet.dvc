@@ -1,6 +1,6 @@
-md5: ba71d191cae8187efa59006e1588a5ad
+md5: 46f14a13a5c6e5d72502c39c70e58742
 deps:
-- etag: 9d3540acb095af84d524d6cd2e3a8b85-4
+- etag: fa84d97003c1475d4da34e52c08ac43a
   size: 65667843
   hash: md5
   path: remote://v2.2/divides/vpuid_14.parquet
@@ -8,3 +8,4 @@ outs:
 - md5: fa84d97003c1475d4da34e52c08ac43a
   hash: md5
   path: vpuid_14.parquet
+  size: 65667843

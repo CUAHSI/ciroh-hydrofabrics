@@ -8,3 +8,5 @@ deps:
 outs:
 - hash: md5
   path: slope.tif
+  md5: 0b442ae583e6a321aec2eab4c33b3224
+  size: 1173161

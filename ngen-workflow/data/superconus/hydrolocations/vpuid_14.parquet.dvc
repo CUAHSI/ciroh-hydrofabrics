@@ -1,4 +1,4 @@
-md5: b6c30c9c4c29ed8005aef87dcb93ba9f
+md5: 092bed4d7bbb3935eaa4a39e5cdf96c6
 deps:
 - etag: f592522ddc6bd0043ad0112494d44a0e
   size: 359646
@@ -7,3 +7,5 @@ deps:
 outs:
 - hash: md5
   path: vpuid_14.parquet
+  md5: f592522ddc6bd0043ad0112494d44a0e
+  size: 359646

@@ -1,9 +1,11 @@
-md5: 7e34cca83e32ba626f7ae3f46670333a
+md5: a66328413b13055bf36590138b7dae80
 deps:
-- etag: f0515807101d1be72d90cb3cb4ddaca6-1
+- etag: 4ec0679b1992d348613cc8b42de06211
   size: 1888
   hash: md5
   path: remote://supporting/NHDSnapshot/DEM/14/dem14.vrt
 outs:
 - hash: md5
   path: dem14.vrt
+  md5: 4ec0679b1992d348613cc8b42de06211
+  size: 1888

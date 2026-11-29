@@ -8,3 +8,4 @@ outs:
 - md5: efa5a95945d28ff5a0f7413b3df3ec08
   hash: md5
   path: vpuid_14.parquet
+  size: 7565570
