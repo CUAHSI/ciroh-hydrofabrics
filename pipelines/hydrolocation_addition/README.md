@@ -13,13 +13,13 @@ It leaves [pipelines/water_management_subset](../water_management_subset/dvc.yam
 and the other pipelines unchanged. The default domain is the Strawberry HUC8
 (14060004) in VPU 14.
 
-## Status: HA-01 scaffold + HA-06 `harmonize_sources` + HA-04 `hydrolocation_addition` + HA-08 POI-aware `refactor`/`aggregate`
+## Status: HA-01 scaffold + HA-06 `harmonize_sources` + HA-04 `hydrolocation_addition` + HA-08 POI-aware `refactor`/`aggregate` + HA-09 POI outlet nexus in `reconcile`
 
 The pipeline is a copy of
 [pipelines/water_management_subset](../water_management_subset/README.md) up
 to `reconcile`, plus the `harmonize_sources` (HA-06) and `hydrolocation_addition`
 (HA-04) stages between `reference_corrections` and `refactor`, and POI-aware
-copies of `refactor` and `aggregate` (HA-08).
+copies of `refactor` and `aggregate` (HA-08) and `reconcile` (HA-09).
 
 | Change from `water_management_subset` | Why |
 |---|---|
@@ -29,6 +29,7 @@ copies of `refactor` and `aggregate` (HA-08).
 | New `harmonize_sources` stage; same `water_management` section in [params.yaml](params.yaml) as the baseline. | Turns the diversion/reservoir sources into additions rows, linked as in the baseline (spec §3.3). |
 | New `hydrolocation_addition` stage; `refactor` reads its output. | Additions enter the reference `hydrolocations` before refactor, which carries them (spec F3). |
 | `refactor` runs [`refactor_pois.r`](../../ngen-workflow/R/refactor_pois.r) and `aggregate` runs [`aggregate_pois.Rmd`](../../ngen-workflow/R/aggregate_pois.Rmd), both driven by the new `aggregate.poi_classes` parameter; `aggregate` also writes `aggregate/poi_report.csv`. | Hydrolocations of the POI classes get an own flowpath outlet and nexus (spec F5, §3.6 rule 4). The shared `refactor.r` and `aggregate.Rmd` are unchanged. |
+| `reconcile` runs [`reconcile_pois.Rmd`](../../ngen-workflow/R/reconcile_pois.Rmd) and also writes `ngen/nexus_poi_conflicts.csv`. | A POI's `nex_id` is its flowpath's outlet nexus (`toid`), not the nexus draining into it (HA-09). The shared `reconcile.Rmd` is unchanged. |
 
 All other stages, scripts, and settings are identical; a regression test
 ([test_hydrolocation_addition_pipeline.py](../../tests/scripts/test_hydrolocation_addition_pipeline.py))
@@ -44,7 +45,7 @@ flowchart TD
     R --> A[aggregate: POI-aware] --> H[hfngen]
     HA --> A
     R --> H
-    H --> M[minimal_attributes] --> V[vaa] --> REC[reconcile]
+    H --> M[minimal_attributes] --> V[vaa] --> REC[reconcile: POI outlet nexus]
     C --> REC
 ```
 
@@ -199,6 +200,30 @@ why refactor `avoid` is used: without it, 12 POI hydrolocations (for example
 further downstream on the same refactored flowpath (a USGS gage in two of
 the three cases).
 
+## POI outlet nexus in reconcile
+
+hfngen names a nexus after the flowpath it drains *into* (`fp-4 → nex-3 →
+fp-3`), so the shared `reconcile.Rmd`'s `nex_id = nex-<own flowpath>` is the
+nexus upstream of a POI's flowpath, not its outlet. `reconcile`
+([`run-reconcile-pois.sh`](../../ngen-workflow/bash/run-reconcile-pois.sh) →
+[`reconcile_pois.Rmd`](../../ngen-workflow/R/reconcile_pois.Rmd)) uses the
+flowpath's `toid` (outlet nexus) for `pois.nex_id`, `hydrolocations.nex_id`,
+and the `nexus.poi_id` join. For example, `grand-488` on `wb-5` gets
+`nex-4` (`wb-5 → nex-4`) instead of `nex-5` (`nex-5 → wb-5`).
+
+Several POI flowpaths can drain into the same nexus (a confluence). All of
+them keep that nexus as `nex_id` in `pois` and `hydrolocations`, but
+`nexus.poi_id` holds one value, so it keeps the POI of the most downstream
+inflow (lowest `hydroseq`, i.e. the mainstem; ties: lowest `poi_id`). This is
+a deterministic tie-break, not a hydrologic rule: neither POI sits at the
+nexus itself. `ngen/nexus_poi_conflicts.csv` lists every POI on a shared
+nexus with `status` `kept` or `not_on_nexus` (`kept_poi_id` names the POI on
+the nexus); it is header-only when no nexus is shared. On Strawberry with the
+water-management setting, `nex-1` receives the gage `nwis-09288500` (poi
+100764, mainstem `wb-2`, kept) and the dam `nid-UT50499` (poi 100769,
+tributary `wb-39`). The official v2.2 VPU 14 build has one such nexus (spec
+F11).
+
 ## Domain
 
 Set in [params.yaml](params.yaml), with the same meaning as in the
@@ -271,10 +296,8 @@ POI-class hydrolocations, all `poi` (0 shadowed, 0 lost), on 17 POIs. The
 reconciled fabric has 719 divides/flowpaths (baseline 706), 289 nexuses
 (276), 17 nexuses with a `poi_id`, 17 `pois` rows, and 88 hydrolocations, of
 which 42 have a `nex_id`: the 32 POI-class rows plus 10 carry-only rows that
-share their `poi_id`. Known issue for HA-09: reconcile sets `nex_id` to
-`nex-<flowpath>`, the nexus that drains *into* the POI's flowpath (hfngen
-names nexuses after their downstream flowpath), not the flowpath's outlet
-(`toid`).
+share their `poi_id`. These `nex_id`s were the nexus draining *into* each
+POI's flowpath, not its outlet; fixed in HA-09 (below).
 
 With the default `aggregate.poi_classes: ""` (rerun from `refactor` through
 `reconcile`, 2026-11-30), the aggregated and reconciled `flowpaths`,
@@ -282,3 +305,14 @@ With the default `aggregate.poi_classes: ""` (rerun from `refactor` through
 `water_management_subset` baseline row for row (706 / 276); only
 `hydrolocations` differs, by the 5 added diversions (83 → 88, no `nex_id`),
 and `aggregate/poi_report.csv` is header-only.
+
+As of 2026-11-30, with HA-09 (`reconcile_pois.Rmd`): with the default
+`aggregate.poi_classes: ""`, all 10 layers of the reconciled gpkg are
+identical row for row (and in schema) to the shared `reconcile.Rmd` output,
+and `ngen/nexus_poi_conflicts.csv` is header-only. With the water-management
+setting (scratch run of `minimal_attributes` → `vaa` → `reconcile`), all 17
+`pois` rows and all 32 POI-class hydrolocations (42 hydrolocations with a
+`nex_id` in total) have `nex_id` equal to `flowpaths.toid` of their `id`,
+every such nexus is in `nexus`, nexus ids stay unique in `nexus` and
+`network`, and 16 nexuses carry a `poi_id` (17 POIs; `nex-1` is shared and
+listed in `nexus_poi_conflicts.csv`).

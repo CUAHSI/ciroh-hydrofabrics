@@ -344,15 +344,20 @@ stages:
       md5: 8e57fd26d634100e284c003912fad3ab
       size: 4497408
   reconcile:
-    cmd: "docker compose run --rm hydrofabric ./bash/run-reconcile.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_vaa.gpkg
+    cmd: "docker compose run --rm hydrofabric ./bash/run-reconcile-pois.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_vaa.gpkg
       14 /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_reconciled.gpkg
       /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_corrected.gpkg
-      /ngen-workflow/data/superconus/vector/nwm_lakes.gpkg\n"
+      /ngen-workflow/data/superconus/vector/nwm_lakes.gpkg /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/nexus_poi_conflicts.csv\n"
     deps:
-    - path: ../../ngen-workflow/R/reconcile.Rmd
+    - path: ../../ngen-workflow/R/reconcile_pois.Rmd
       hash: md5
-      md5: d92253c3205aa57c7d6d78e0bf6b10f4
-      size: 25512
+      md5: 91dc6790523f9913b8b0a3f904058549
+      size: 27066
+    - path: ../../ngen-workflow/bash/run-reconcile-pois.sh
+      hash: md5
+      md5: 6229517d528e3bb59d7bff1b1f3effbb
+      size: 677
+      isexec: true
     - path: ../../ngen-workflow/data/superconus/vector/nwm_lakes.gpkg
       hash: md5
       md5: 1ac834f533947fd4fd77c356cb200dd4
@@ -369,9 +374,14 @@ stages:
       size: 2338816
     outs:
     - path: 
+        ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/nexus_poi_conflicts.csv
+      hash: md5
+      md5: 56ab9e63c71db479b46349e6e84163dd
+      size: 57
+    - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_reconciled.gpkg
       hash: md5
-      md5: 963b7829646b3f2ba28e16295cb2da3e
+      md5: 0560555e12a19f773915cf8338a5cfb2
       size: 4550656
   hydrolocation_addition:
     cmd: "docker compose run --rm hydrofabric ./bash/run-hydrolocation-addition.sh

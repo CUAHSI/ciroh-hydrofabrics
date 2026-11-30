@@ -1,4 +1,4 @@
-"""Regression tests for the hydrolocation-addition pipeline (pipelines/hydrolocation_addition, HA-01, HA-04, HA-06, HA-08)."""
+"""Regression tests for the hydrolocation-addition pipeline (pipelines/hydrolocation_addition, HA-01, HA-04, HA-06, HA-08, HA-09)."""
 
 from pathlib import Path
 
@@ -13,14 +13,21 @@ NEW_STAGES = {"harmonize_sources", "hydrolocation_addition"}
 CORRECTED = "/reference/reference_hydrofabric_corrected.gpkg"
 WITH_ADDITIONS = "/reference/reference_hydrofabric_hydrolocations.gpkg"
 READS_ADDITIONS = {"refactor"}
-# Stages replaced by pipeline-only POI copies (HA-08); checked against the baseline separately.
+# Stages replaced by pipeline-only POI copies (HA-08, HA-09); checked against the baseline
+# separately. `classes`: the stage takes aggregate.poi_classes; `extra_outs`: outputs added to the
+# baseline ones.
 POI_STAGES = {
     "refactor": {"script": "R/refactor_pois.r", "wrapper": "bash/run-refactor-pois.sh",
-                 "baseline_wrapper": "./bash/run-refactor.sh"},
+                 "baseline_script": "R/refactor.r", "baseline_wrapper": "./bash/run-refactor.sh",
+                 "classes": True, "extra_outs": []},
     "aggregate": {"script": "R/aggregate_pois.Rmd", "wrapper": "bash/run-aggregate-pois.sh",
-                  "baseline_wrapper": "./bash/run-aggregate.sh"},
+                  "baseline_script": "R/aggregate.Rmd", "baseline_wrapper": "./bash/run-aggregate.sh",
+                  "classes": True, "extra_outs": ["/aggregate/poi_report.csv"]},
+    # reconcile_pois works from the poi_ids already in the network, so it needs no class list.
+    "reconcile": {"script": "R/reconcile_pois.Rmd", "wrapper": "bash/run-reconcile-pois.sh",
+                  "baseline_script": "R/reconcile.Rmd", "baseline_wrapper": "./bash/run-reconcile.sh",
+                  "classes": False, "extra_outs": ["/ngen/nexus_poi_conflicts.csv"]},
 }
-POI_REPORT = "/aggregate/poi_report.csv"
 REFERENCE_WITH_ADDITIONS = "../../ngen-workflow/output/hydrolocation_addition/${domain.name}" + WITH_ADDITIONS
 
 
@@ -63,24 +70,26 @@ def test_stages_are_baseline_copies_with_redirected_outputs():
 
 
 def test_poi_stages_extend_the_baseline_stages():
-    """refactor and aggregate run pipeline-only copies driven by aggregate.poi_classes (HA-08):
-    same baseline params plus poi_classes, the baseline outputs (aggregate adds the POI report),
+    """refactor, aggregate (HA-08) and reconcile (HA-09) run pipeline-only copies: the baseline
+    params (plus poi_classes where the stage takes it), the baseline outputs plus any reports,
     the new script and wrapper as deps, and the shared scripts left out."""
     stages = load(PIPELINE / "dvc.yaml")["stages"]
     baseline = load(BASELINE / "dvc.yaml")["stages"]
     redirect = ("output/water_management_subset/", "output/hydrolocation_addition/")
     for name, files in POI_STAGES.items():
         stage, base = stages[name], baseline[name]
-        assert set(stage["params"]) == set(base["params"]) | {"aggregate.poi_classes"}, name
-        assert stage["cmd"].rstrip().endswith('"${aggregate.poi_classes}"'), name
+        classes = {"aggregate.poi_classes"} if files["classes"] else set()
+        assert set(stage.get("params", [])) == set(base.get("params", [])) | classes, name
+        assert stage["cmd"].rstrip().endswith('"${aggregate.poi_classes}"') == files["classes"], name
         assert files["baseline_wrapper"] not in stage["cmd"], name
+        assert f"../../ngen-workflow/{files['baseline_script']}" not in stage["deps"], name
         assert f"./{files['wrapper']}" in stage["cmd"], name
         for path in (files["script"], files["wrapper"]):
             assert f"../../ngen-workflow/{path}" in stage["deps"], (name, path)
             assert (ROOT / "ngen-workflow" / path).exists(), path
         expected_outs = [path.replace(*redirect) for path in base["outs"]]
-        if name == "aggregate":
-            expected_outs.append(f"../../ngen-workflow/output/hydrolocation_addition/${{domain.name}}{POI_REPORT}")
+        expected_outs += [f"../../ngen-workflow/output/hydrolocation_addition/${{domain.name}}{path}"
+                          for path in files["extra_outs"]]
         assert stage["outs"] == expected_outs, name
         for path in stage["outs"]:
             assert path.replace("../../ngen-workflow", "/ngen-workflow") in stage["cmd"], path
@@ -97,6 +106,14 @@ def test_poi_wrappers_pass_classes_to_the_r_scripts():
     assert "R/aggregate_pois.Rmd" in aggregate and "poi_classes = '$9'" in aggregate
     for text in (refactor, aggregate):
         assert "[ $# -ne 9 ]" in text and "pipefail" not in text
+
+
+def test_reconcile_wrapper_passes_the_conflicts_report():
+    """The POSIX reconcile wrapper renders the pipeline-only copy and forwards the 6th argument
+    (the shared-nexus report) to it (HA-09)."""
+    text = (ROOT / "ngen-workflow" / POI_STAGES["reconcile"]["wrapper"]).read_text()
+    assert "R/reconcile_pois.Rmd" in text and "nexus_poi_conflicts_file = '$6'" in text
+    assert "[ $# -ne 6 ]" in text and "pipefail" not in text
 
 
 def test_refactor_reads_the_hydrolocation_addition_output():

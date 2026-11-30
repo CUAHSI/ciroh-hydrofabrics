@@ -10,7 +10,9 @@
 #   - HA-06 adds `harmonize_sources` (water-management harmonizer) before `hydrolocation_addition`,
 #     which reads its additions CSV;
 #   - HA-08 makes POIs drive the network: `refactor` and `aggregate` use pipeline-only copies
-#     (R/refactor_pois.r, R/aggregate_pois.Rmd) driven by `aggregate.poi_classes`.
+#     (R/refactor_pois.r, R/aggregate_pois.Rmd) driven by `aggregate.poi_classes`;
+#   - HA-09 makes `reconcile` use a pipeline-only copy (R/reconcile_pois.Rmd) that links each POI
+#     to its flowpath's outlet nexus and reports nexuses shared by several POIs.
 stages:
   prepare:
     cmd: >
@@ -269,16 +271,19 @@ stages:
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_vaa.gpkg
   reconcile:
     cmd: >
-      docker compose run --rm hydrofabric ./bash/run-reconcile.sh
+      docker compose run --rm hydrofabric ./bash/run-reconcile-pois.sh
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_vaa.gpkg
       ${vpuid}
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_reconciled.gpkg
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
       /ngen-workflow/data/superconus/vector/nwm_lakes.gpkg
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/nexus_poi_conflicts.csv
     deps:
-      - ../../ngen-workflow/R/reconcile.Rmd
+      - ../../ngen-workflow/bash/run-reconcile-pois.sh
+      - ../../ngen-workflow/R/reconcile_pois.Rmd
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_vaa.gpkg
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
       - ../../ngen-workflow/data/superconus/vector/nwm_lakes.gpkg
     outs:
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_reconciled.gpkg
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/nexus_poi_conflicts.csv
