@@ -1,5 +1,7 @@
 # Where to Add Water-Management Features in the Reference → Model-Ready Hydrofabric Pipeline
 
+> This markdown only applies to the work in the `water-management-feature-addition` branch of the repo.
+
 **Prepared for:** CIROH hydrofabrics / Water Management Infra repo (`pipelines/water_management/dvc.yaml`, VPU 14 Upper Colorado)
 **Date:** 2026-11-28
 **Scope:** Primary-source research (official repos, docs, agency reports, peer-reviewed literature) answering where ~1,318 diversion points (WaDE + Lopez) and ~37 reservoirs (ResOpsUS + GRanD) should be injected into the prepare → reference_corrections → refactor → aggregate → hfngen → minimal_attributes → vaa → reconcile → water_management pipeline.
