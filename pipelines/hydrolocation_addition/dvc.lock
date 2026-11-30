@@ -136,20 +136,20 @@ stages:
       md5: b2c7cb8be3ee921dfe77734335ddd122
       size: 2338816
   refactor:
-    cmd: "docker compose run --rm hydrofabric ./bash/run-refactor.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/rasters/14_fac.vrt
+    cmd: "docker compose run --rm hydrofabric ./bash/run-refactor-pois.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/rasters/14_fac.vrt
       /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/rasters/14_fdr.vrt
       /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_hydrolocations.gpkg
       /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_refactored.gpkg
-      10000 1000 1000 400\n"
+      10000 1000 1000 400 \"\"\n"
     deps:
-    - path: ../../ngen-workflow/R/refactor.r
+    - path: ../../ngen-workflow/R/refactor_pois.r
       hash: md5
-      md5: 4111f2bc5aba9100c6700e2aeba6c5d2
-      size: 3104
-    - path: ../../ngen-workflow/bash/run-refactor.sh
+      md5: 5bd153fad8de0d1e93134dde0195945c
+      size: 4354
+    - path: ../../ngen-workflow/bash/run-refactor-pois.sh
       hash: md5
-      md5: b2c1b048274265cf386a234be8ed715a
-      size: 1360
+      md5: a8f677db83463934204ac3ee09dcc63c
+      size: 809
       isexec: true
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/rasters/14_fac.vrt
@@ -168,6 +168,7 @@ stages:
       size: 2347008
     params:
       params.yaml:
+        aggregate.poi_classes: ''
         refactor.collapse_flines_main_meters: 1000
         refactor.collapse_flines_meters: 1000
         refactor.simplify_tolerance_meters: 400
@@ -176,39 +177,57 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_refactored.gpkg
       hash: md5
-      md5: e136c8b411ebb65bf030cb25f335c897
+      md5: 97f4c179112dac7871f2ab18772dc2fd
       size: 2076672
   aggregate:
-    cmd: "docker compose run --rm hydrofabric ./bash/run-aggregate.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_refactored.gpkg
+    cmd: "docker compose run --rm hydrofabric ./bash/run-aggregate-pois.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_refactored.gpkg
+      /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_hydrolocations.gpkg
       /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/aggregate/aggregate_outlets.gpkg
       /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/aggregate/aggregate_distribution.gpkg
-      5 0.5 1\n"
+      /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/aggregate/poi_report.csv
+      5 0.5 1 \"\"\n"
     deps:
-    - path: ../../ngen-workflow/R/aggregate.Rmd
+    - path: ../../ngen-workflow/R/aggregate_pois.Rmd
       hash: md5
-      md5: a6ef8ed5c945fbc76671f459a2495505
-      size: 1471
+      md5: 24a6b6613a994e3143fbcf6832124ac5
+      size: 4923
+    - path: ../../ngen-workflow/bash/run-aggregate-pois.sh
+      hash: md5
+      md5: bde556d2a2ec70c477ac7c3a8fc4363f
+      size: 867
+      isexec: true
+    - path: 
+        ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_hydrolocations.gpkg
+      hash: md5
+      md5: ce232649b5fcb8dd27d1277201d13c90
+      size: 2347008
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_refactored.gpkg
       hash: md5
-      md5: e136c8b411ebb65bf030cb25f335c897
+      md5: 97f4c179112dac7871f2ab18772dc2fd
       size: 2076672
     params:
       params.yaml:
         aggregate.ideal_size_sqkm: 5
         aggregate.min_area_sqkm: 1
         aggregate.min_length_km: 0.5
+        aggregate.poi_classes: ''
     outs:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/aggregate/aggregate_distribution.gpkg
       hash: md5
-      md5: a4ace87313e00bc711fc395529859b68
+      md5: ec6993e460aa29ba5adddba7944566e3
       size: 1953792
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/aggregate/aggregate_outlets.gpkg
       hash: md5
-      md5: 1bf68fb9e16fa4ea3909a9c9edc47881
+      md5: 4a59cb176e0748029b2edf6b621f15d3
       size: 626688
+    - path: 
+        ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/aggregate/poi_report.csv
+      hash: md5
+      md5: 6e458722be298a3b1b0430da54520f8d
+      size: 145
   hfngen:
     cmd: "docker compose run --rm hydrofabric ./bash/run-hfngen.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/aggregate/aggregate_distribution.gpkg
       /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_refactored.gpkg
@@ -221,18 +240,18 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/aggregate/aggregate_distribution.gpkg
       hash: md5
-      md5: a4ace87313e00bc711fc395529859b68
+      md5: ec6993e460aa29ba5adddba7944566e3
       size: 1953792
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_refactored.gpkg
       hash: md5
-      md5: e136c8b411ebb65bf030cb25f335c897
+      md5: 97f4c179112dac7871f2ab18772dc2fd
       size: 2076672
     outs:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric.gpkg
       hash: md5
-      md5: 2e69af081867b91399b4b831e2c5ed90
+      md5: 81c2bae186922712a1145503499bccc0
       size: 4009984
   minimal_attributes:
     cmd: "docker compose run --rm hydrofabric ./bash/run-minimal-attributes.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric.gpkg
@@ -269,13 +288,13 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric.gpkg
       hash: md5
-      md5: 2e69af081867b91399b4b831e2c5ed90
+      md5: 81c2bae186922712a1145503499bccc0
       size: 4009984
     outs:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_attributes.gpkg
       hash: md5
-      md5: 89f0cfb5d72d07e7fdaaf54e5a319158
+      md5: beb424f3edabc89014ffb909120a618b
       size: 4161536
   vaa:
     cmd: "docker compose run --rm hydrofabric ./bash/run-vaa.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_attributes.gpkg
@@ -316,13 +335,13 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_attributes.gpkg
       hash: md5
-      md5: 89f0cfb5d72d07e7fdaaf54e5a319158
+      md5: beb424f3edabc89014ffb909120a618b
       size: 4161536
     outs:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_vaa.gpkg
       hash: md5
-      md5: 340222e8a562ad550ff34d7fd044e769
+      md5: 8e57fd26d634100e284c003912fad3ab
       size: 4497408
   reconcile:
     cmd: "docker compose run --rm hydrofabric ./bash/run-reconcile.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_vaa.gpkg
@@ -341,7 +360,7 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_vaa.gpkg
       hash: md5
-      md5: 340222e8a562ad550ff34d7fd044e769
+      md5: 8e57fd26d634100e284c003912fad3ab
       size: 4497408
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_corrected.gpkg
@@ -352,7 +371,7 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_reconciled.gpkg
       hash: md5
-      md5: 5e8c944de509b627251a835c4c691ead
+      md5: 963b7829646b3f2ba28e16295cb2da3e
       size: 4550656
   hydrolocation_addition:
     cmd: "docker compose run --rm hydrofabric ./bash/run-hydrolocation-addition.sh

@@ -8,7 +8,9 @@
 #   - HA-04 adds `hydrolocation_addition` after `reference_corrections`, and `refactor` reads its
 #     output instead of the corrected reference;
 #   - HA-06 adds `harmonize_sources` (water-management harmonizer) before `hydrolocation_addition`,
-#     which reads its additions CSV.
+#     which reads its additions CSV;
+#   - HA-08 makes POIs drive the network: `refactor` and `aggregate` use pipeline-only copies
+#     (R/refactor_pois.r, R/aggregate_pois.Rmd) driven by `aggregate.poi_classes`.
 stages:
   prepare:
     cmd: >
@@ -163,7 +165,7 @@ stages:
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/rasters/${raster_prefix}_fdr.vrt
   refactor:
     cmd: >
-      docker compose run --rm hydrofabric ./bash/run-refactor.sh
+      docker compose run --rm hydrofabric ./bash/run-refactor-pois.sh
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/rasters/${raster_prefix}_fac.vrt
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/rasters/${raster_prefix}_fdr.vrt
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_hydrolocations.gpkg
@@ -172,14 +174,16 @@ stages:
       ${refactor.collapse_flines_meters}
       ${refactor.collapse_flines_main_meters}
       ${refactor.simplify_tolerance_meters}
+      "${aggregate.poi_classes}"
     params:
       - refactor.split_flines_meters
       - refactor.collapse_flines_meters
       - refactor.collapse_flines_main_meters
       - refactor.simplify_tolerance_meters
+      - aggregate.poi_classes
     deps:
-      - ../../ngen-workflow/bash/run-refactor.sh
-      - ../../ngen-workflow/R/refactor.r
+      - ../../ngen-workflow/bash/run-refactor-pois.sh
+      - ../../ngen-workflow/R/refactor_pois.r
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_hydrolocations.gpkg
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/rasters/${raster_prefix}_fac.vrt
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/rasters/${raster_prefix}_fdr.vrt
@@ -187,23 +191,30 @@ stages:
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_refactored.gpkg
   aggregate:
     cmd: >
-      docker compose run --rm hydrofabric ./bash/run-aggregate.sh
+      docker compose run --rm hydrofabric ./bash/run-aggregate-pois.sh
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_refactored.gpkg
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_hydrolocations.gpkg
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/aggregate/aggregate_outlets.gpkg
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/aggregate/aggregate_distribution.gpkg
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/aggregate/poi_report.csv
       ${aggregate.ideal_size_sqkm}
       ${aggregate.min_length_km}
       ${aggregate.min_area_sqkm}
+      "${aggregate.poi_classes}"
     params:
       - aggregate.ideal_size_sqkm
       - aggregate.min_length_km
       - aggregate.min_area_sqkm
+      - aggregate.poi_classes
     deps:
-      - ../../ngen-workflow/R/aggregate.Rmd
+      - ../../ngen-workflow/bash/run-aggregate-pois.sh
+      - ../../ngen-workflow/R/aggregate_pois.Rmd
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_refactored.gpkg
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_hydrolocations.gpkg
     outs:
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/aggregate/aggregate_outlets.gpkg
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/aggregate/aggregate_distribution.gpkg
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/aggregate/poi_report.csv
   hfngen:
     cmd: >
       docker compose run --rm hydrofabric ./bash/run-hfngen.sh

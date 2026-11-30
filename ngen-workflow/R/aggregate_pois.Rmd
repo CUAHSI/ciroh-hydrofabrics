@@ -1,0 +1,127 @@
+---
+title: "Aggregate Hydrofabric with POIs"
+params:
+  hf_path: "..."
+  reference_path: "..."
+  poi_classes: ""
+  aggregate_outlets_file: "..."
+  aggregate_distribution_file: "..."
+  poi_report_file: "..."
+  ideal_size_sqkm: ...
+  min_length_km: ...
+  min_area_sqkm: ...
+---
+
+Copy of `aggregate.Rmd` for `pipelines/hydrolocation_addition` only (HA-08, spec §3.6 rule 4).
+Hydrolocations whose `hl_class` is in `poi_classes` are passed as `pois` to
+`aggregate_to_distribution`, which does not aggregate across them, so each keeps a flowpath
+outlet (and a nexus) in the NextGen network. All other hydrolocations are carried by hfngen as
+before, without an own nexus.
+
+```{r}
+library(hfutils)
+library(hfaggregate)
+library(dplyr)
+```
+
+### Aggregate to outlets
+
+Unchanged from `aggregate.Rmd`: all hydrolocations are passed as `pois`. hfngen does not use
+this output.
+
+```{r}
+pois  <- hfutils::as_ogr(params$hf_path, "hydrolocations") |> 
+  dplyr::select(flowpath_id, poi_id, geom) |> 
+  hfutils::st_as_sf()
+
+
+outlet_net <- aggregate_to_outlets(gpkg = params$hf_path,
+                                   pois = pois,
+                                   outfile = params$aggregate_outlets_file
+                                   )
+```
+
+### Select one POI per refactored flowpath
+
+`aggregate_to_distribution` joins `(flowpath_id, poi_id)` onto the flowpaths, so a flowpath
+must carry at most one `poi_id`. Refactor keeps POI flowpaths from collapsing (`avoid`), but a
+refactored flowpath can still hold several POIs (e.g. points on one reference flowpath that was
+split, or flowpaths refactor merges regardless). Then the POI on the most downstream reference
+flowpath (lowest reference `hydroseq`; ties: lowest `poi_id`) is kept, because the outlet nexus
+sits there. The others are *shadowed*: their hydrolocations stay in the layer without an own
+nexus.
+
+```{r}
+poi_classes <- trimws(strsplit(params$poi_classes, ",", fixed = TRUE)[[1]])
+poi_classes <- poi_classes[nzchar(poi_classes)]
+
+# Refactored hydrolocations of the selected classes; hf_id is the reference flowpath (COMID).
+candidates <- sf::read_sf(params$hf_path, "hydrolocations") |>
+  sf::st_drop_geometry() |>
+  filter(hl_class %in% poi_classes, !is.na(flowpath_id), !is.na(poi_id)) |>
+  select(hl_id, hl_reference, hl_class, poi_id, flowpath_id, hf_id)
+
+# Reference hydroseq of each candidate's reference flowpath, to find the most downstream POI.
+reference_hydroseq <- sf::read_sf(params$reference_path, query =
+  "SELECT id AS hf_id, hydroseq AS reference_hydroseq FROM flowpaths") |>
+  sf::st_drop_geometry()
+candidates <- left_join(candidates, reference_hydroseq, by = "hf_id")
+
+# Rank the distinct POIs on each refactored flowpath; rank 1 is kept.
+ranked <- candidates |>
+  group_by(flowpath_id, poi_id) |>
+  summarise(reference_hydroseq = min(reference_hydroseq), .groups = "drop") |>
+  arrange(flowpath_id, reference_hydroseq, poi_id) |>
+  group_by(flowpath_id) |>
+  mutate(kept_poi_id = first(poi_id)) |>
+  ungroup()
+
+selected <- filter(ranked, poi_id == kept_poi_id) |> select(flowpath_id, poi_id)
+message(sprintf("POI classes: %s; %d hydrolocations, %d POIs selected, %d shadowed",
+                if (length(poi_classes) > 0) paste(poi_classes, collapse = ",") else "none",
+                nrow(candidates), nrow(selected), nrow(ranked) - nrow(selected)))
+```
+
+### Aggregate to a uniform distribution, keeping the selected POIs
+
+With no selected POIs, `pois = NULL` gives the same call as `aggregate.Rmd`.
+
+```{r}
+aggregated <- aggregate_to_distribution(
+  gpkg = params$hf_path,
+  pois = if (nrow(selected) > 0) selected else NULL,
+  ideal_size_sqkm = params$ideal_size_sqkm,
+  min_length_km = params$min_length_km,
+  min_area_sqkm = params$min_area_sqkm,
+  outfile = params$aggregate_distribution_file
+)
+```
+
+### POI report
+
+One row per selected-class hydrolocation: `status` is `poi` (its `poi_id` drives a flowpath
+outlet), `shadowed` (another POI on the same refactored flowpath was kept, see `kept_poi_id`)
+or `lost` (selected, but aggregation did not keep the `poi_id`, e.g. a headwater collapse merged
+it with another POI).
+
+```{r}
+aggregated_pois <- sf::read_sf(params$aggregate_distribution_file, "flowpaths") |>
+  sf::st_drop_geometry() |>
+  filter(!is.na(poi_id)) |>
+  distinct(poi_id, aggregated_flowpath_id = flowpath_id) |>
+  mutate(poi_id = as.integer(poi_id))
+
+report <- candidates |>
+  left_join(select(ranked, flowpath_id, poi_id, kept_poi_id), by = c("flowpath_id", "poi_id")) |>
+  left_join(aggregated_pois, by = "poi_id") |>
+  mutate(status = case_when(
+    poi_id != kept_poi_id ~ "shadowed",
+    is.na(aggregated_flowpath_id) ~ "lost",
+    TRUE ~ "poi"
+  )) |>
+  rename(refactored_flowpath_id = flowpath_id) |>
+  arrange(refactored_flowpath_id, reference_hydroseq, poi_id, hl_id)
+
+write.csv(report, params$poi_report_file, row.names = FALSE, na = "")
+message(paste(capture.output(print(count(report, status))), collapse = "\n"))
+```

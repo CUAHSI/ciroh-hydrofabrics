@@ -1,4 +1,4 @@
-"""Regression tests for the hydrolocation-addition pipeline (pipelines/hydrolocation_addition, HA-01, HA-04, HA-06)."""
+"""Regression tests for the hydrolocation-addition pipeline (pipelines/hydrolocation_addition, HA-01, HA-04, HA-06, HA-08)."""
 
 from pathlib import Path
 
@@ -13,6 +13,15 @@ NEW_STAGES = {"harmonize_sources", "hydrolocation_addition"}
 CORRECTED = "/reference/reference_hydrofabric_corrected.gpkg"
 WITH_ADDITIONS = "/reference/reference_hydrofabric_hydrolocations.gpkg"
 READS_ADDITIONS = {"refactor"}
+# Stages replaced by pipeline-only POI copies (HA-08); checked against the baseline separately.
+POI_STAGES = {
+    "refactor": {"script": "R/refactor_pois.r", "wrapper": "bash/run-refactor-pois.sh",
+                 "baseline_wrapper": "./bash/run-refactor.sh"},
+    "aggregate": {"script": "R/aggregate_pois.Rmd", "wrapper": "bash/run-aggregate-pois.sh",
+                  "baseline_wrapper": "./bash/run-aggregate.sh"},
+}
+POI_REPORT = "/aggregate/poi_report.csv"
+REFERENCE_WITH_ADDITIONS = "../../ngen-workflow/output/hydrolocation_addition/${domain.name}" + WITH_ADDITIONS
 
 
 def load(path):
@@ -20,17 +29,23 @@ def load(path):
 
 
 def test_params_match_baseline_settings():
-    """Shared settings must equal the water_management_subset baseline so outputs are comparable."""
+    """Shared settings must equal the water_management_subset baseline so outputs are comparable;
+    `aggregate` only adds `poi_classes` (HA-08)."""
     params = load(PIPELINE / "params.yaml")
     baseline = load(BASELINE / "params.yaml")
-    for key in ("vpuid", "raster_prefix", "domain", "reference_corrections", "refactor", "aggregate",
+    for key in ("vpuid", "raster_prefix", "domain", "reference_corrections", "refactor",
                 "water_management"):
         assert params[key] == baseline[key], key
+    aggregate = dict(params["aggregate"])
+    # POIs are opt-in: the default must reproduce the baseline network (HA-08 decision log).
+    assert aggregate.pop("poi_classes") == ""
+    assert aggregate == baseline["aggregate"]
 
 
 def test_stages_are_baseline_copies_with_redirected_outputs():
     """Every baseline stage is copied with only the output root changed (and, for refactor, its
-    reference input); removed stages are gone and new stages write under the domain output root."""
+    reference input); removed stages are gone and new stages write under the domain output root.
+    The POI stages are checked in test_poi_stages_extend_the_baseline_stages."""
     stages = load(PIPELINE / "dvc.yaml")["stages"]
     baseline = load(BASELINE / "dvc.yaml")["stages"]
     assert set(stages) == (set(baseline) - REMOVED_STAGES) | NEW_STAGES
@@ -38,13 +53,50 @@ def test_stages_are_baseline_copies_with_redirected_outputs():
     old_root = "output/water_management_subset/"
     new_root = "output/hydrolocation_addition/"
     for name, stage in stages.items():
-        if name not in NEW_STAGES:
+        if name not in NEW_STAGES | set(POI_STAGES):
             text = yaml.safe_dump(baseline[name]).replace(old_root, new_root)
             if name in READS_ADDITIONS:
                 text = text.replace(CORRECTED, WITH_ADDITIONS)
             assert stage == yaml.safe_load(text), name
         for path in stage.get("outs", []):
             assert path.startswith(f"../../ngen-workflow/{new_root}${{domain.name}}/"), path
+
+
+def test_poi_stages_extend_the_baseline_stages():
+    """refactor and aggregate run pipeline-only copies driven by aggregate.poi_classes (HA-08):
+    same baseline params plus poi_classes, the baseline outputs (aggregate adds the POI report),
+    the new script and wrapper as deps, and the shared scripts left out."""
+    stages = load(PIPELINE / "dvc.yaml")["stages"]
+    baseline = load(BASELINE / "dvc.yaml")["stages"]
+    redirect = ("output/water_management_subset/", "output/hydrolocation_addition/")
+    for name, files in POI_STAGES.items():
+        stage, base = stages[name], baseline[name]
+        assert set(stage["params"]) == set(base["params"]) | {"aggregate.poi_classes"}, name
+        assert stage["cmd"].rstrip().endswith('"${aggregate.poi_classes}"'), name
+        assert files["baseline_wrapper"] not in stage["cmd"], name
+        assert f"./{files['wrapper']}" in stage["cmd"], name
+        for path in (files["script"], files["wrapper"]):
+            assert f"../../ngen-workflow/{path}" in stage["deps"], (name, path)
+            assert (ROOT / "ngen-workflow" / path).exists(), path
+        expected_outs = [path.replace(*redirect) for path in base["outs"]]
+        if name == "aggregate":
+            expected_outs.append(f"../../ngen-workflow/output/hydrolocation_addition/${{domain.name}}{POI_REPORT}")
+        assert stage["outs"] == expected_outs, name
+        for path in stage["outs"]:
+            assert path.replace("../../ngen-workflow", "/ngen-workflow") in stage["cmd"], path
+    # aggregate_pois ranks POIs by the reference hydroseq, so it also reads the reference.
+    assert REFERENCE_WITH_ADDITIONS in stages["aggregate"]["deps"]
+    assert REFERENCE_WITH_ADDITIONS.replace("../../ngen-workflow", "/ngen-workflow") in stages["aggregate"]["cmd"]
+
+
+def test_poi_wrappers_pass_classes_to_the_r_scripts():
+    """The POSIX wrappers forward the 9th argument (poi_classes) to the pipeline-only R scripts."""
+    refactor = (ROOT / "ngen-workflow" / POI_STAGES["refactor"]["wrapper"]).read_text()
+    aggregate = (ROOT / "ngen-workflow" / POI_STAGES["aggregate"]["wrapper"]).read_text()
+    assert "R/refactor_pois.r" in refactor and '--poi_classes "$9"' in refactor
+    assert "R/aggregate_pois.Rmd" in aggregate and "poi_classes = '$9'" in aggregate
+    for text in (refactor, aggregate):
+        assert "[ $# -ne 9 ]" in text and "pipefail" not in text
 
 
 def test_refactor_reads_the_hydrolocation_addition_output():

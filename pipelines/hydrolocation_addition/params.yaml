@@ -51,3 +51,11 @@ aggregate:
   ideal_size_sqkm: 5
   min_length_km: 0.5
   min_area_sqkm: 1
+  # HA-08: comma-separated hl_class values that get an own flowpath outlet and nexus (POIs).
+  # Their reference flowpaths are kept from collapsing in `refactor` (avoid), and aggregation does
+  # not merge across them; other hydrolocations are carried without an own nexus. Opt-in: the
+  # default "" gives the same network as the shared refactor.r/aggregate.Rmd, row for row, because
+  # POI selection is model-application specific (NOAA-OWP hydrofabric v2.2 processing vignette).
+  # Water-management use case: "dam,reservoir,gage,waterbody". Strawberry counts per choice are
+  # in the pipeline README.
+  poi_classes: ""
