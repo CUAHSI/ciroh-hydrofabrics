@@ -11,6 +11,14 @@ domain:
 reference_corrections:
   enabled: false
   topology_csv: data/water_management/corrections/topology.csv
+hydrolocation_addition:
+  # Append the points in additions_csv to the reference `hydrolocations` before refactor (HA-04).
+  # When disabled, the corrected reference is copied unchanged.
+  enabled: true
+  additions_csv: data/hydrolocation_addition/hydrolocation_additions_example.csv  # relative to ngen-workflow
+  contributor: CUAHSI          # hl_source for rows that leave it empty
+  snap_meters: 1000            # max distance to the nearest flowpath for rows without flowpath_id
+  id_offset: 1000000000        # first hl_id/poi_id for additions (spec §3.6)
 refactor:
   split_flines_meters: 10000
   collapse_flines_meters: 1000

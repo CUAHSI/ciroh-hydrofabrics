@@ -47,6 +47,29 @@ and `hl_reference = <hl_type>-<hl_link>` (NOAA convention) after `hl_link`. `hl_
 New `hl_id`/`poi_id` values start at 1,000,000,000 and an addition on a flowpath that already has a
 POI reuses its `poi_id` (id rules: spec section 3.6).
 
+## Adding the rows to a reference hydrofabric
+
+The `hydrolocation_addition` stage (`hydrolocation_addition.additions_csv` in the
+[pipeline params](../../../pipelines/hydrolocation_addition/params.yaml)) runs
+[`hydrolocation_addition.py`](../../Python/hydrolocation_addition.py) on the corrected
+reference. It can also be run directly, with one or more CSVs (ids follow the order given):
+
+```bash
+cd ngen-workflow
+pixi run python Python/hydrolocation_addition.py <reference.gpkg> <out.gpkg> \
+  data/hydrolocation_addition/hydrolocation_additions_example.csv \
+  --vpuid 14 --contributor "My Organization" [--snap-meters 1000] [--id-offset 1000000000]
+```
+
+- A row with `flowpath_id` keeps it if that flowpath is in the reference; otherwise the row is
+  skipped as unlinked. A row without one goes to the nearest flowpath within `--snap-meters`, or
+  is skipped as unlinked.
+- `out.gpkg` is a copy of the reference with the linked rows appended to `hydrolocations` and a
+  `hydrolocation_additions_report` table (one row per submitted addition: `status`, `reason`,
+  linked flowpath, `link_method`, distance, measures, ids). A summary is printed.
+- Rows already in the hydrofabric are not detected yet (HA-07): the example's `resops-493` is
+  added next to the existing `grand-493`.
+
 `hl_type` names an id system, so do not reuse an existing NOAA type for ids from another system.
 For example, NOAA `reservoir` holds NWS ids (`reservoir-228`), so ResOpsUS dams use `resops`, the type the official NOAA v2.2 NextGen hydrofabric already uses (e.g. `resops-502`).
 

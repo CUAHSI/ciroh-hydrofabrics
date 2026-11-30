@@ -2,7 +2,7 @@
 
 **Branch:** `hydrolocation-addition` (from `water-management-feature-addition`)
 **Pipeline:** `pipelines/hydrolocation_addition/` (new; existing pipelines are not changed)
-**Status:** in progress (Phase 0 done; Phase 1 done)
+**Status:** in progress (Phase 0 done; Phase 1 done; Phase 2 done)
 **Last updated:** 2026-11-30
 
 ## 1. Goal
@@ -161,6 +161,37 @@ gpkg with rows appended to `hydrolocations` (same schema as the NOAA layer) and 
    Each skipped row is listed in `hydrolocation_additions_report` with the existing `hl_id` it
    matched and the matching rule, so the decision can be audited.
 
+Implemented in HA-04: `ngen-workflow/Python/hydrolocation_addition.py` (`add_hydrolocations`; CLI
+for one or more CSVs), wrapper `ngen-workflow/bash/run-hydrolocation-addition.sh`, DVC stage
+`hydrolocation_addition` with params `hydrolocation_addition.{enabled, additions_csv, contributor,
+snap_meters, id_offset}`, tests in `tests/scripts/test_hydrolocation_addition.py`. Output:
+`reference/reference_hydrofabric_hydrolocations.gpkg`, read by `refactor`; `reconcile` keeps
+reading the corrected reference (it uses only `flowpaths` and `network`, which are unchanged).
+Details:
+
+- `(hl_type, hl_link)` must be unique across all CSVs, not only within one file (checked on the
+  derived `hl_reference = <hl_type>-<hl_link>`; the CSV has no `hl_reference` column).
+- Step 3: a supplied `flowpath_id` missing from the (domain) reference is reported as unlinked,
+  never replaced by the nearest flowpath; nearest-flowpath ties go to the lowest id.
+  `link_method` keeps the harmonizer's value, else `supplied` or `nearest within <snap> m`.
+- Step 4 follows the NOAA layer (checked on VPU 14): flowpath geometry ends at the outlet,
+  `pathmeas` = percent of the flowpath length from the outlet, `reachmeas = frommeas + (tomeas -
+  frommeas) * pathmeas / 100`. The point keeps its own location (not snapped), as in NOAA.
+- `hl_uri` is filled for types with a NOAA URI pattern (`nwis`, `lid`, `rfc`, `nid`, `huc12`),
+  empty otherwise.
+- Step 5 is not implemented yet (HA-07): the summary and report cover `added` and `unlinked`
+  only (`status`, `reason`, `flowpath_id`, `link_method`, `link_distance_m`, measures, ids,
+  `poi_reused`, `source_file`, `source_row`).
+
+Tested in HA-05 (`tests/scripts/test_hydrolocation_addition.py`; validation and id rules also in
+the HA-02/HA-03 test files): per-file validation errors reported together, defaults reaching the
+layer; linking (nearest ties, `snap_meters` limit, supplied id kept over a nearer flowpath,
+unknown supplied id unlinked, `link_method`); measures at the outlet, upstream end, bends,
+off-line and beyond-end points; ids across CSVs and on a rerun over a previous output; `hl_uri`,
+untouched layers, report, summary, CLI, the bash wrapper (enabled, disabled, bad arguments); and
+the example CSV on the Strawberry reference (skipped when that output is missing). Duplicate
+tests come with HA-07, whose task includes tests for each rule.
+
 ### 3.5 Validation checks
 
 - Every added row is present in the refactored `hydrolocations` and the final ngen
@@ -221,8 +252,8 @@ Status: `todo` · `doing` · `done` · `blocked`. Update this table as work prog
 | HA-02 | Define the `hydrolocation_additions.csv` schema (§3.2): Python validator, example CSV under `ngen-workflow/data/hydrolocation_addition/`, and a short doc of the mapping to the community template. | HA-01 | done |
 | HA-03 | Define id rules: `hl_id`/`poi_id` allocation that cannot collide with upstream ids (e.g. offset param), `poi_id` reuse for co-located points, and one `poi_id` per flowpath for aggregation. | HA-02 | done |
 | **Phase 2: generic indexing** | | | |
-| HA-04 | Implement `ngen-workflow/Python/hydrolocation_addition.py` + bash wrapper + DVC stage (§3.4). | HA-02, HA-03 | todo |
-| HA-05 | Unit tests for validation, linking, measures, ids, duplicates (`tests/`). | HA-04 | todo |
+| HA-04 | Implement `ngen-workflow/Python/hydrolocation_addition.py` + bash wrapper + DVC stage (§3.4). | HA-02, HA-03 | done |
+| HA-05 | Unit tests for validation, linking, measures, ids, duplicates (`tests/`). | HA-04 | done |
 | **Phase 3: water-management harmonizer** | | | |
 | HA-06 | Implement `harmonize_water_management.py` (§3.3) producing additions rows + attribute tables; DVC stage `harmonize_sources` that also clips to the domain (replaces `subset_inputs`). | HA-02 | todo |
 | HA-07 | Duplicate detection against existing hydrolocations (§3.4 steps 5 and 7): matching rules by `hl_reference`, mapped ids (GRanD ↔ `grand`, NID ↔ `nid`, NWS `reservoir`/`lake`) and location + class; the `hl_type` for ResOps reservoirs; the log summary ("x submitted, y already available, z added") and the audit rows in `hydrolocation_additions_report`. Tests cover each rule. | HA-04, HA-06 | todo |
@@ -258,3 +289,5 @@ Status: `todo` · `doing` · `done` · `blocked`. Update this table as work prog
 | 2026-11-30 | Additions are appended by the `hydrolocation_addition` stage to the domain's corrected reference gpkg (a DVC stage output); the DVC-imported `superconus/hydrolocations/*.parquet` stay unchanged. |
 | 2026-11-30 | No splitting at hydrolocations by default (they are POIs, not events); per-point events only as an opt-in later (HA-14) (F12). |
 | 2026-11-30 | The `hl_id`/`poi_id` offset is a local convention; no upstream id rule exists (F11). `resops` is the official `hl_type` for ResOpsUS dams. |
+| 2026-11-30 | A supplied `flowpath_id` not in the reference makes the row unlinked (skipped and reported); it is not replaced by the nearest flowpath, so a wrong or out-of-domain id never moves a point silently (HA-04). |
+| 2026-11-30 | HA-04 has no duplicate detection; all rules of §3.4 step 5 come with HA-07. Until then the example CSV's `resops-493` is added next to the existing `grand-493`. The stage runs by default (`enabled: true`) on the example CSV until the HA-06 harmonizer output replaces it. |

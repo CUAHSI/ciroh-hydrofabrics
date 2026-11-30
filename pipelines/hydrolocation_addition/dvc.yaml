@@ -4,7 +4,9 @@
 #   - outputs go under output/hydrolocation_addition/${domain.name}/;
 #   - `subset_inputs` and `water_management` are removed (replaced later by `harmonize_sources`,
 #     `hydrolocation_addition`, and `hydrolocation_attributes`; see
-#     docs/specs/hydrolocation-addition-spec.md).
+#     docs/specs/hydrolocation-addition-spec.md);
+#   - HA-04 adds `hydrolocation_addition` after `reference_corrections`, and `refactor` reads its
+#     output instead of the corrected reference.
 stages:
   prepare:
     cmd: >
@@ -59,6 +61,34 @@ stages:
       - ../../ngen-workflow/${reference_corrections.topology_csv}
     outs:
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
+  hydrolocation_addition:
+    # HA-04: append the additions CSV to the reference `hydrolocations` (linked flowpath, measures,
+    # hl_id/poi_id) and write the `hydrolocation_additions_report` table. Refactor reads this output.
+    cmd: >
+      docker compose run --rm hydrofabric ./bash/run-hydrolocation-addition.sh
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_hydrolocations.gpkg
+      ${vpuid}
+      "${hydrolocation_addition.contributor}"
+      ${hydrolocation_addition.snap_meters}
+      ${hydrolocation_addition.id_offset}
+      ${hydrolocation_addition.enabled}
+      /ngen-workflow/${hydrolocation_addition.additions_csv}
+    params:
+      - hydrolocation_addition.enabled
+      - hydrolocation_addition.additions_csv
+      - hydrolocation_addition.contributor
+      - hydrolocation_addition.snap_meters
+      - hydrolocation_addition.id_offset
+    deps:
+      - ../../ngen-workflow/bash/run-hydrolocation-addition.sh
+      - ../../ngen-workflow/Python/hydrolocation_addition.py
+      - ../../ngen-workflow/Python/hydrolocation_additions_schema.py
+      - ../../ngen-workflow/Python/hydrolocation_ids.py
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
+      - ../../ngen-workflow/${hydrolocation_addition.additions_csv}
+    outs:
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_hydrolocations.gpkg
   build_fac_vrt:
     cmd: >
       docker compose run --rm hydrofabric -lc
@@ -86,7 +116,7 @@ stages:
       docker compose run --rm hydrofabric ./bash/run-refactor.sh
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/rasters/${raster_prefix}_fac.vrt
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/rasters/${raster_prefix}_fdr.vrt
-      /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_hydrolocations.gpkg
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_refactored.gpkg
       ${refactor.split_flines_meters}
       ${refactor.collapse_flines_meters}
@@ -100,7 +130,7 @@ stages:
     deps:
       - ../../ngen-workflow/bash/run-refactor.sh
       - ../../ngen-workflow/R/refactor.r
-      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_hydrolocations.gpkg
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/rasters/${raster_prefix}_fac.vrt
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/rasters/${raster_prefix}_fdr.vrt
     outs:
