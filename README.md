@@ -173,7 +173,7 @@ The devcon pipeline stages are defined in [pipelines/demo/devcon/dvc.yaml](pipel
 Each stage is run in a containerized environment using Docker Compose, and all dependencies and outputs are tracked by DVC for reproducibility.
 
 ### 1. reference_corrections
-Applies topology corrections to the input hydrofabric.
+Applies topology corrections to the input hydrofabric. The corrections change `toid` (and, for reversed flowpaths, the geometry), so the stage then re-derives `hydroseq` and `dnhydroseq` for the corrected flowpaths and everything upstream of them, so that every flowpath keeps a larger `hydroseq` than the one it drains to. Other flowpaths are unchanged. The `network` table is updated in place, keeping its `fid` column and triggers.
 Output: ngen-workflow/output/${output_folder}/corrections/reference_hydrofabric_fixed.gpkg.
 
 ### 2. build_fac_vrt
