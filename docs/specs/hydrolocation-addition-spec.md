@@ -16,7 +16,8 @@ hydrofabric when its class is configured to do so.
 Water management data becomes the first *source* of hydrolocation additions, not a special
 stage bolted on after `reconcile`.
 
-Out of scope: changing `pipelines/water_management/`, `pipelines/water_management_subset/`,
+Out of scope: changing `pipelines/water_management_subset/` (the full-VPU `pipelines/water_management/`
+was removed on 2026-11-30),
 `pipelines/v2.2/`, `pipelines/v2.3/`, or the existing stage scripts they call. New behavior goes
 into new scripts (or new copies) used only by `pipelines/hydrolocation_addition/`.
 
