@@ -13,13 +13,14 @@ It leaves [pipelines/water_management_subset](../water_management_subset/dvc.yam
 and the other pipelines unchanged. The default domain is the Strawberry HUC8
 (14060004) in VPU 14.
 
-## Status: HA-01 scaffold + HA-06 `harmonize_sources` + HA-04 `hydrolocation_addition` + HA-08 POI-aware `refactor`/`aggregate` + HA-09 POI outlet nexus in `reconcile`
+## Status: HA-01 scaffold + HA-06 `harmonize_sources` + HA-04 `hydrolocation_addition` + HA-08 POI-aware `refactor`/`aggregate` + HA-09 POI outlet nexus in `reconcile` + HA-10 `hydrolocation_attributes`
 
 The pipeline is a copy of
 [pipelines/water_management_subset](../water_management_subset/README.md) up
 to `reconcile`, plus the `harmonize_sources` (HA-06) and `hydrolocation_addition`
 (HA-04) stages between `reference_corrections` and `refactor`, and POI-aware
-copies of `refactor` and `aggregate` (HA-08) and `reconcile` (HA-09).
+copies of `refactor` and `aggregate` (HA-08) and `reconcile` (HA-09), and the
+`hydrolocation_attributes` stage after `reconcile` (HA-10).
 
 | Change from `water_management_subset` | Why |
 |---|---|
@@ -30,6 +31,7 @@ copies of `refactor` and `aggregate` (HA-08) and `reconcile` (HA-09).
 | New `hydrolocation_addition` stage; `refactor` reads its output. | Additions enter the reference `hydrolocations` before refactor, which carries them (spec F3). |
 | `refactor` runs [`refactor_pois.r`](../../ngen-workflow/R/refactor_pois.r) and `aggregate` runs [`aggregate_pois.Rmd`](../../ngen-workflow/R/aggregate_pois.Rmd), both driven by the new `aggregate.poi_classes` parameter; `aggregate` also writes `aggregate/poi_report.csv`. | Hydrolocations of the POI classes get an own flowpath outlet and nexus (spec F5, §3.6 rule 4). The shared `refactor.r` and `aggregate.Rmd` are unchanged. |
 | `reconcile` runs [`reconcile_pois.Rmd`](../../ngen-workflow/R/reconcile_pois.Rmd) and also writes `ngen/nexus_poi_conflicts.csv`. | A POI's `nex_id` is its flowpath's outlet nexus (`toid`), not the nexus draining into it (HA-09). The shared `reconcile.Rmd` is unchanged. |
+| `reconcile` writes `ngen/ngen_hydrofabric_reconciled_base.gpkg`; the new `hydrolocation_attributes` stage writes the final `ngen/ngen_hydrofabric_reconciled.gpkg`. | `ngen_hydrofabric_reconciled.gpkg` stays the last file of the pipeline, now with the source attribute tables (HA-10). |
 
 All other stages, scripts, and settings are identical; a regression test
 ([test_hydrolocation_addition_pipeline.py](../../tests/scripts/test_hydrolocation_addition_pipeline.py))
@@ -47,6 +49,9 @@ flowchart TD
     R --> H
     H --> M[minimal_attributes] --> V[vaa] --> REC[reconcile: POI outlet nexus]
     C --> REC
+    REC --> HAT[hydrolocation_attributes]
+    HS --> HAT
+    HA --> HAT
 ```
 
 Planned stage flow (spec §3.1): `reference_corrections` → `harmonize_sources`
@@ -224,6 +229,28 @@ water-management setting, `nex-1` receives the gage `nwis-09288500` (poi
 tributary `wb-39`). The official v2.2 VPU 14 build has one such nexus (spec
 F11).
 
+## Hydrolocation attributes
+
+`hydrolocation_attributes`
+([`run-hydrolocation-attributes.sh`](../../ngen-workflow/bash/run-hydrolocation-attributes.sh)
+→ [`hydrolocation_attributes.py`](../../ngen-workflow/Python/hydrolocation_attributes.py))
+writes the pipeline's final `ngen/ngen_hydrofabric_reconciled.gpkg`: a copy of
+`reconcile`'s `ngen/ngen_hydrofabric_reconciled_base.gpkg` with every layer
+unchanged, plus these non-spatial tables:
+
+| Table | Content |
+|---|---|
+| `diversion_attributes`, `reservoir_attributes` | Every harmonizer table keyed by `hl_reference` (from `harmonized/<harmonizer>_attributes.gpkg`), with all source fields and a `fabric_hl_reference` column: the hydrolocation that represents the row in the fabric. It is the row's own `hl_reference` if `hydrolocation_addition` added it, the matched existing hydrolocation if it was skipped as a duplicate (`resops-488` → `grand-488`), and empty if the fabric has no such hydrolocation. Join `fabric_hl_reference` to `hydrolocations.hl_reference` for the NextGen `id` (`wb-`), `nex_id` and `poi_id`. |
+| `hydrolocation_classes` | `hl_reference`, `hl_class` of every final hydrolocation. `reconcile` drops `hl_class` from `hydrolocations` (official schema), but it decides which points are POIs (`aggregate.poi_classes`). |
+| `hydrolocation_provenance` | The harmonizers' `provenance` rows plus this stage's, with a `harmonizer` column (`water_management`, `hydrolocation_attributes`). It also names tables that were not copied. |
+
+`hydrolocations` is not changed: `reconcile` orders its columns for
+`ngiab_data_cli`, which copies rows by position. `usgs_flowpath_attributes`
+is not copied because it is keyed by reference COMID, not by NextGen ids; it
+stays in `harmonized/water_management_attributes.gpkg`. The tables are
+written even when empty (`water_management.enabled: false`), so the layer set
+does not depend on the settings.
+
 ## Domain
 
 Set in [params.yaml](params.yaml), with the same meaning as in the
@@ -316,3 +343,13 @@ setting (scratch run of `minimal_attributes` → `vaa` → `reconcile`), all 17
 every such nexus is in `nexus`, nexus ids stay unique in `nexus` and
 `network`, and 16 nexuses carry a `poi_id` (17 POIs; `nex-1` is shared and
 listed in `nexus_poi_conflicts.csv`).
+
+As of 2026-11-30, with HA-10 and the committed defaults, `reconcile` →
+`hydrolocation_attributes` ran under DVC. The final
+`ngen/ngen_hydrofabric_reconciled.gpkg` has the 10 layers of
+`ngen_hydrofabric_reconciled_base.gpkg`, identical row for row and in schema
+(and identical to the HA-09 reconciled output), plus the 4 tables. All 5
+`diversion_attributes` rows link to their own hydrolocation, both
+`reservoir_attributes` rows (`resops-488`, `resops-493`) link to `grand-488`
+and `grand-493`, and all 88 hydrolocations have a class (watershed 38, gage
+16, bridge 13, waterbody 8, dam 6, diversion 5, reservoir 2).

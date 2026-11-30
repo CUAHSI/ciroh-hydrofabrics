@@ -1,4 +1,4 @@
-"""Regression tests for the hydrolocation-addition pipeline (pipelines/hydrolocation_addition, HA-01, HA-04, HA-06, HA-08, HA-09)."""
+"""Regression tests for the hydrolocation-addition pipeline (pipelines/hydrolocation_addition, HA-01, HA-04, HA-06, HA-08, HA-09, HA-10)."""
 
 from pathlib import Path
 
@@ -8,14 +8,14 @@ ROOT = Path(__file__).resolve().parents[2]
 PIPELINE = ROOT / "pipelines" / "hydrolocation_addition"
 BASELINE = ROOT / "pipelines" / "water_management_subset"
 REMOVED_STAGES = {"subset_inputs", "water_management"}
-NEW_STAGES = {"harmonize_sources", "hydrolocation_addition"}
+NEW_STAGES = {"harmonize_sources", "hydrolocation_addition", "hydrolocation_attributes"}
 # Stages whose input moved from the corrected reference to the hydrolocation_addition output (HA-04).
 CORRECTED = "/reference/reference_hydrofabric_corrected.gpkg"
 WITH_ADDITIONS = "/reference/reference_hydrofabric_hydrolocations.gpkg"
 READS_ADDITIONS = {"refactor"}
 # Stages replaced by pipeline-only POI copies (HA-08, HA-09); checked against the baseline
 # separately. `classes`: the stage takes aggregate.poi_classes; `extra_outs`: outputs added to the
-# baseline ones.
+# baseline ones; `renamed_outs`: baseline outputs written under another name.
 POI_STAGES = {
     "refactor": {"script": "R/refactor_pois.r", "wrapper": "bash/run-refactor-pois.sh",
                  "baseline_script": "R/refactor.r", "baseline_wrapper": "./bash/run-refactor.sh",
@@ -26,7 +26,9 @@ POI_STAGES = {
     # reconcile_pois works from the poi_ids already in the network, so it needs no class list.
     "reconcile": {"script": "R/reconcile_pois.Rmd", "wrapper": "bash/run-reconcile-pois.sh",
                   "baseline_script": "R/reconcile.Rmd", "baseline_wrapper": "./bash/run-reconcile.sh",
-                  "classes": False, "extra_outs": ["/ngen/nexus_poi_conflicts.csv"]},
+                  "classes": False, "extra_outs": ["/ngen/nexus_poi_conflicts.csv"],
+                  # hydrolocation_attributes (HA-10) writes the final ngen_hydrofabric_reconciled.gpkg
+                  "renamed_outs": {"/ngen/ngen_hydrofabric_reconciled.gpkg": "/ngen/ngen_hydrofabric_reconciled_base.gpkg"}},
 }
 REFERENCE_WITH_ADDITIONS = "../../ngen-workflow/output/hydrolocation_addition/${domain.name}" + WITH_ADDITIONS
 
@@ -88,6 +90,8 @@ def test_poi_stages_extend_the_baseline_stages():
             assert f"../../ngen-workflow/{path}" in stage["deps"], (name, path)
             assert (ROOT / "ngen-workflow" / path).exists(), path
         expected_outs = [path.replace(*redirect) for path in base["outs"]]
+        for old, new in files.get("renamed_outs", {}).items():
+            expected_outs = [path.replace(old, new) for path in expected_outs]
         expected_outs += [f"../../ngen-workflow/output/hydrolocation_addition/${{domain.name}}{path}"
                           for path in files["extra_outs"]]
         assert stage["outs"] == expected_outs, name
@@ -157,3 +161,30 @@ def test_harmonize_sources_feeds_hydrolocation_addition():
     for path in harmonize["deps"]:
         if "${" not in path:
             assert (PIPELINE / path).exists(), path
+
+
+def test_hydrolocation_attributes_writes_the_final_gpkg():
+    """hydrolocation_attributes (HA-10) reads reconcile's base output, the reference with additions
+    (classes and the additions report) and the harmonizer attribute tables, and writes the final
+    gpkg under the baseline reconcile output name."""
+    stages = load(PIPELINE / "dvc.yaml")["stages"]
+    baseline = load(BASELINE / "dvc.yaml")["stages"]
+    stage = stages["hydrolocation_attributes"]
+    final = [path.replace("output/water_management_subset/", "output/hydrolocation_addition/")
+             for path in baseline["reconcile"]["outs"]]
+    assert stage["outs"] == final
+    base = [path for path in stages["reconcile"]["outs"] if path.endswith("_reconciled_base.gpkg")]
+    attributes = [path for path in stages["harmonize_sources"]["outs"]
+                  if path.endswith("/harmonized/water_management_attributes.gpkg")]
+    assert len(base) == 1 and len(attributes) == 1
+    inputs = [base[0], REFERENCE_WITH_ADDITIONS, attributes[0]]
+    for path in inputs + final:
+        assert path.replace("../../ngen-workflow", "/ngen-workflow") in stage["cmd"], path
+    for path in inputs:
+        assert path in stage["deps"], path
+    for path in ("bash/run-hydrolocation-attributes.sh", "Python/hydrolocation_attributes.py",
+                 "Python/water_management.py"):
+        assert f"../../ngen-workflow/{path}" in stage["deps"], path
+        assert (ROOT / "ngen-workflow" / path).exists(), path
+    wrapper = (ROOT / "ngen-workflow" / "bash/run-hydrolocation-attributes.sh").read_text()
+    assert "Python/hydrolocation_attributes.py" in wrapper and "pipefail" not in wrapper

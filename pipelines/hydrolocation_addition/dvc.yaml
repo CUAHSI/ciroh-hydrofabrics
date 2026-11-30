@@ -12,7 +12,9 @@
 #   - HA-08 makes POIs drive the network: `refactor` and `aggregate` use pipeline-only copies
 #     (R/refactor_pois.r, R/aggregate_pois.Rmd) driven by `aggregate.poi_classes`;
 #   - HA-09 makes `reconcile` use a pipeline-only copy (R/reconcile_pois.Rmd) that links each POI
-#     to its flowpath's outlet nexus and reports nexuses shared by several POIs.
+#     to its flowpath's outlet nexus and reports nexuses shared by several POIs; it writes
+#     ngen_hydrofabric_reconciled_base.gpkg, and HA-10 adds `hydrolocation_attributes` after it,
+#     which writes the final ngen_hydrofabric_reconciled.gpkg.
 stages:
   prepare:
     cmd: >
@@ -274,7 +276,7 @@ stages:
       docker compose run --rm hydrofabric ./bash/run-reconcile-pois.sh
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_vaa.gpkg
       ${vpuid}
-      /ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_reconciled.gpkg
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_reconciled_base.gpkg
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
       /ngen-workflow/data/superconus/vector/nwm_lakes.gpkg
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/nexus_poi_conflicts.csv
@@ -285,5 +287,24 @@ stages:
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
       - ../../ngen-workflow/data/superconus/vector/nwm_lakes.gpkg
     outs:
-      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_reconciled.gpkg
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_reconciled_base.gpkg
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/nexus_poi_conflicts.csv
+  hydrolocation_attributes:
+    # HA-10: copy the reconciled base and add the harmonizer attribute tables (keyed by
+    # hl_reference, with fabric_hl_reference), hydrolocation_classes and hydrolocation_provenance.
+    # Writes the pipeline's final gpkg.
+    cmd: >
+      docker compose run --rm hydrofabric ./bash/run-hydrolocation-attributes.sh
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_reconciled_base.gpkg
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_hydrolocations.gpkg
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_reconciled.gpkg
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/harmonized/water_management_attributes.gpkg
+    deps:
+      - ../../ngen-workflow/bash/run-hydrolocation-attributes.sh
+      - ../../ngen-workflow/Python/hydrolocation_attributes.py
+      - ../../ngen-workflow/Python/water_management.py
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_reconciled_base.gpkg
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_hydrolocations.gpkg
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/harmonized/water_management_attributes.gpkg
+    outs:
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_reconciled.gpkg
