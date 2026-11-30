@@ -104,88 +104,14 @@ Collaborators will clone your repsoitory and the pipeline cache will be download
 dvc repro pipelines/demo/devcon/dvc.yaml
 ```
 
-## Water-management pipeline (`pipelines/water_management`)
+## Water-management pipelines
 
-See the [dedicated workflow guide](water_management/README.md) for the full stage
-graph, inputs and outputs, configuration, extraction command, and validation limits.
+- [water_management_subset](water_management_subset/README.md): NOAA v2.2 reference ->
+  ngen hydrofabric on a small domain in VPU 14, with diversions and reservoirs attached after
+  `reconcile` (baseline).
+- [hydrolocation_addition](hydrolocation_addition/README.md): the same domain, with the
+  diversions and reservoirs added as hydrolocations before `refactor`.
 
-NOAA v2.2 reference -> ngen hydrofabric, extended with diversion points and reservoirs (default VPU 14).
-Run from `pipelines/water_management`: `dvc repro`.
-
-One optional `water_management` stage runs after `reconcile`, using
-[water_management.py](../ngen-workflow/Python/water_management.py). It first extracts
-a compact USGS attribute CSV, then links
-WaDE/Lopez diversions and ResOps/GRanD reservoirs to prepared reference reaches
-(`SOURCE_COMID`), then associates them with the final `wb-`/`nex-` ids.
-Inputs are DVC-tracked under `ngen-workflow/data/water_management/`.
-
-All three products are DVC outputs:
-- `usgs_flowpath_attributes.csv`: four USGS attribute columns, without geometry.
-- `water_management_points.gpkg`: reference-linked points, USGS attribute lookup, and provenance for inspection.
-- `ngen_hydrofabric_final_water_management.gpkg`: a copy of the reconciled fabric with
-  `DIVERSION_POINTS`, `RESERVOIR_POINTS`, and water-management provenance added.
-
-The single stage reruns all three operations when any of its inputs change; they are
-no longer independently cached. Existing point-linking behavior is preserved:
-the final crosswalk's `hf_id` interpretation still needs validation against a real
-generated fabric, and unmatched points use the nearest-flowpath fallback within
-`snap_meters`. Point coordinates are not moved.
-
-Switches in `params.yaml` (a disabled stage passes its input through, so the graph stays valid):
-- `reference_corrections.enabled` (default `false`)
-- `water_management.enabled` (default `true`), `water_management.snap_meters` (fallback snap distance)
-- `water_management.usgs_reference_gpkg`: USGS source path relative to `ngen-workflow`.
-- `water_management.usgs_reference_layer` (default `reference_flowline`): source layer to extract.
-
-When water management is disabled, the CSV is header-only, the point output
-contains skip provenance, and the model-ready output is an unchanged copy of
-the reconciled fabric. DVC still requires the stage's declared dependencies.
-
-### Rebuilding USGS attributes
-
-The documented `extract_usgs_attributes` function in
-[water_management.py](../ngen-workflow/Python/water_management.py) reads the
-DVC-tracked CONUS source geopackage and selects only `comid`, `gnis_id`, `gnis_name`,
-and `wbareatype` for the prepared NOAA reference's COMIDs, without geometry or
-unrelated layers. Selection runs inside the existing water-management stage;
-no prebuilt regional GeoPackage is required. It preserves source
-values and keeps the first record per COMID. Missing required columns, an empty
-layer, or null/non-integer COMIDs raise errors instead of producing a lookup.
-Matched and missing NOAA COMID counts are reported and recorded in provenance.
-Partial coverage emits a warning; zero matching COMIDs is an error. The stage
-left-joins the selected lookup to the prepared NOAA flowpaths by COMID.
-
-The pipeline writes the CSV to
-`ngen-workflow/output/water_management/water_management/<vpuid>/usgs_flowpath_attributes.csv`.
-It is a stage output, not a separately `dvc add`-tracked input. Source identity,
-layer, SHA256 checksum, and unique COMID count are included in the generated
-`usgs_flowpath_attributes` and provenance tables.
-
-To rebuild just the CSV from a newer reference, run this named command from the
-repository root with the geospatial Python environment activated. Use a scratch
-output to avoid modifying a pipeline-managed product outside DVC:
-
-```bash
-python ngen-workflow/Python/water_management.py extract-usgs-attributes \
-  /path/to/new_usgs_reference.gpkg \
-  .scratch/usgs_flowpath_attributes.csv \
-  --usgs-layer reference_flowline \
-  --reference-gpkg /path/to/prepared_reference.gpkg
-```
-
-Without `--reference-gpkg`, the standalone command extracts the entire source
-layer, preserving its existing behavior.
-
-To use the new source in the full workflow:
-1. Place it under `ngen-workflow/data/water_management/reference_data/usgs_reference/` and track
-   it with `dvc add`; update its source metadata as appropriate.
-   Publish the source with `dvc push` to a writable configured remote.
-2. Set `water_management.usgs_reference_gpkg` and, if needed,
-   `water_management.usgs_reference_layer` in
-   [params.yaml](water_management/params.yaml).
-3. Run `dvc repro pipelines/water_management/dvc.yaml` from the repository root.
-
-DVC will regenerate the CSV, point links, and extended fabric together.
-The source must cover the requested VPU and share the NOAA reference's COMIDs.
-A newer USGS product with different identifiers or renamed attribute columns is
-not automatically compatible and requires an explicit schema/identifier mapping.
+Inputs, HydroShare retrieval, setup and the container image are described in the
+[water-management data guide](../ngen-workflow/data/water_management/README.md). The earlier
+full-VPU `pipelines/water_management` pipeline was removed; its guide is in git history.

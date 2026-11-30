@@ -146,83 +146,27 @@ cat pipelines/demo/devcon/params.yaml
 
 ### Water-management alignment
 
-The [water-management pipeline](pipelines/water_management/dvc.yaml) uses the same
-refactor and aggregation parameter values as the DevCon demo, while retaining
-NOAA v2.2 inputs and VPU 14. Aggregation defaults are 5 km² ideal area, 0.5 km
-minimum length, and 1 km² minimum area in its
-[parameters](pipelines/water_management/params.yaml).
+The water-management pipelines use the same refactor and aggregation parameter values as the
+DevCon demo, while keeping NOAA v2.2 inputs and VPU 14 (5 km² ideal area, 0.5 km minimum length,
+1 km² minimum area).
 
-Its scenario-specific inputs live under `ngen-workflow/data/water_management/`:
-`corrections/` holds correction instructions, `feature_sources/` holds diversion,
-reservoir, and WaDE datasets, and `reference_data/` holds USGS flowlines and WBD
-boundaries. The feature-source and reference datasets are DVC-managed; Git
-stores their pointers, not their contents. The small, header-only corrections
-CSV is scenario configuration and is committed directly to Git, like the shared
-demo corrections file. It is selected with
-`reference_corrections.topology_csv`; the shared demo correction file is unchanged.
-See the [scenario data layout](pipelines/water_management/README.md#scenario-data-layout).
+- The [water-management subset pipeline](pipelines/water_management_subset/README.md) runs on a
+  small domain inside the VPU (default: the Strawberry HUC8, 14060004) and attaches diversions
+  and reservoirs after `reconcile` with one `water_management` stage
+  ([water_management.py](ngen-workflow/Python/water_management.py)). It is the baseline for the
+  hydrolocation-addition pipeline below.
+- Its inputs (corrections, domain polygons, diversion, reservoir and WaDE sources, USGS
+  flowlines, WBD) live under `ngen-workflow/data/water_management/` and are published on
+  HydroShare as the `water_management` DVC remote. See the
+  [water-management data guide](ngen-workflow/data/water_management/README.md) for the layout,
+  retrieval, setup and the container image.
+- Use the published `hydrofabric` image (`cuahsi/ciroh-hydrofabrics-hydrofabric:latest`); do not
+  run `docker compose build`: a fresh build installs the newest `hfutils`, which breaks the
+  `aggregate` stage (see
+  [Container image](ngen-workflow/data/water_management/README.md#container-image)).
 
-The DVC-managed scenario sources are published in a
-[HydroShare resource](https://www.hydroshare.org/resource/af2d919ac7d04df4a68264ebb8078ac2/)
-and imported through the `water_management` DVC remote. See
-[Source data on HydroShare](pipelines/water_management/README.md#source-data-on-hydroshare)
-for retrieval, how the pointers were created, and how to update published data.
-
-The water-management stages run on the published `hydrofabric` image
-(`cuahsi/ciroh-hydrofabrics-hydrofabric:latest`); no rebuild is needed. Do not
-run `docker compose build`: a fresh build installs the newest `hfutils`, which
-breaks the `aggregate` stage. See
-[Container image](pipelines/water_management/README.md#container-image).
-
-For quick experiments, the
-[water-management subset pipeline](pipelines/water_management_subset/README.md)
-runs the same stages on a small domain inside the VPU (default: the
-Strawberry HUC8, 14060004). It has a `subset` stage after `prepare` and a
-`subset_inputs` stage that clips the diversion/reservoir sources to the
-subset.
-
-For configuration, keep user-selectable input paths and processing settings in
-the [parameters](pipelines/water_management/params.yaml), and keep fixed output
-filenames and stage connections in the
-[pipeline definition](pipelines/water_management/dvc.yaml). Fixed shared inputs
-remain in the pipeline definition unless alternative sources become a supported
-user choice. See the
-[configuration strategy](pipelines/water_management/README.md#keep-selectable-input-paths-in-parameters).
-
-Like DevCon, its `reconcile` stage reads the `reference_corrections` output.
-In this pipeline, both `refactor` and `reconcile` read
-`reference/<vpu>/reference_hydrofabric_corrected.gpkg` under
-`ngen-workflow/output/water_management/`. When corrections are disabled, that
-output is an unchanged copy of the prepared reference; when enabled, it contains
-the corrected reference. The filename follows the correction stage in both
-modes; it does not imply corrections were applied when the stage is disabled.
-Disabling a stage changes its command behavior, not its declared DVC
-dependencies: the source inputs must still be available. See
-[disabled-stage behavior and dependencies](pipelines/water_management/README.md#disabled-stage-behavior)
-for the current policy and alternatives for running without unused source data.
-
-One optional `water_management` stage follows `reconcile`. Its single
-[Python script](ngen-workflow/Python/water_management.py) extracts USGS attributes,
-performs reference linking, and attaches points to the model-ready fabric internally.
-It produces a compact CSV, reference-linked points for inspection, and an extended
-copy of the reconciled fabric. All three operations share one stage's caching.
-Setting `water_management.enabled: false` writes a header-only CSV and skip
-provenance and passes the reconciled fabric through unchanged.
-See the [water-management guide](pipelines/water_management/README.md)
-for outputs and current final-linking limitations.
-
-The USGS reference geopackage is a DVC-tracked source input selected by
-`water_management.usgs_reference_gpkg`; its layer is selected by
-`water_management.usgs_reference_layer`. The script's `extract_usgs_attributes`
-function selects attributes from the CONUS source using the prepared NOAA
-reference's COMIDs and creates the four-column CSV
-(`comid`, `gnis_id`, `gnis_name`, `wbareatype`) as a pipeline output before
-reference linking. The input is `reference_data/usgs_reference/reference_CONUS.gpkg`,
-not a manually generated regional GeoPackage. No change to NOAA `prepare` is needed.
-The standalone `extract-usgs-attributes` command also regenerates a CSV from a newer
-USGS reference; pass `--reference-gpkg` for the same COMID selection.
-Source identity, matched/missing counts and a freshly computed SHA256 checksum are recorded
-in the generated geopackage provenance and USGS attribute tables.
+The earlier full-VPU `pipelines/water_management` pipeline was removed; its guide is in git
+history.
 
 ### Hydrolocation addition
 

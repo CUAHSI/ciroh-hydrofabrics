@@ -307,7 +307,7 @@ Domain polygons live in `ngen-workflow/data/water_management/domains/<domain.nam
 ## Running
 
 Prerequisites are the same as the
-[VPU pipeline](../water_management/README.md#running-the-pipeline), including
+[water-management data guide](../../ngen-workflow/data/water_management/README.md#running-the-pipelines), including
 the published container image (do not rebuild it). From the repository root:
 
 ```bash

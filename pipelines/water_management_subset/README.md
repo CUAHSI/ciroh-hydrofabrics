@@ -2,25 +2,29 @@
 
 ## Purpose
 
-This pipeline runs the [water-management workflow](../water_management/README.md)
-on a small domain inside one VPU, so stage-placement experiments can be run
-quickly. It leaves [pipelines/water_management](../water_management/dvc.yaml)
-unchanged.
+This pipeline runs the water-management workflow on a small domain inside one
+VPU, so stage-placement experiments can be run quickly. It was derived from the
+full-VPU `pipelines/water_management` pipeline, which has since been removed
+(its guide is in git history). Inputs, HydroShare retrieval, setup and the
+container image are described in the
+[water-management data guide](../../ngen-workflow/data/water_management/README.md).
+It is the baseline for [pipelines/hydrolocation_addition](../hydrolocation_addition/README.md).
 
 The default domain is the Strawberry HUC8 (14060004) in VPU 14.
 
-Experiments planned:
+Stage-placement experiments
+([docs/research/water-management-stage-placement.md](../../docs/research/water-management-stage-placement.md)):
 
 1. **Water management after `reconcile`** (this `dvc.yaml`): the same stage
-   order as the VPU pipeline.
-2. **Water management right after `prepare`/`subset`**: points added before
-   `refactor` and `aggregate`. This will be a separate variant; see
-   [docs/research/water-management-stage-placement.md](../../docs/research/water-management-stage-placement.md).
+   order as the removed VPU pipeline.
+2. **Water management before `refactor`**: points added as hydrolocations so
+   they are carried through `refactor` and `aggregate`. Implemented as
+   [pipelines/hydrolocation_addition](../hydrolocation_addition/README.md).
 
 ## What differs from the VPU pipeline
 
-The stages, scripts, and settings are the same as
-[pipelines/water_management](../water_management/dvc.yaml), with these changes:
+The stages, scripts, and settings were the same as the removed full-VPU
+`pipelines/water_management` pipeline, with these changes:
 
 | Change | Why |
 |---|---|
@@ -31,9 +35,8 @@ The stages, scripts, and settings are the same as
 | `water_management` reads its source data from `subset_inputs`. | See [Why the point sources are clipped](#why-the-point-sources-are-clipped). |
 | No `foreach`; `vpuid`, `raster_prefix`, and `domain` are plain parameters. | One domain per pipeline; stage names stay simple (`refactor`, not `refactor@0`). |
 
-A regression test checks that `reference_corrections`, `refactor`,
-`aggregate`, and `water_management` settings in [params.yaml](params.yaml)
-equal those of the VPU pipeline.
+A regression test checks that the hydrolocation-addition pipeline keeps the
+shared settings in [params.yaml](params.yaml), so the two stay comparable.
 
 ```mermaid
 flowchart TD
@@ -132,7 +135,7 @@ much to the DVC cache.
 ## Running
 
 Prerequisites are the same as the
-[VPU pipeline](../water_management/README.md#running-the-pipeline), including
+[water-management data guide](../../ngen-workflow/data/water_management/README.md#running-the-pipelines), including
 the published container image (do not rebuild it). From the repository root:
 
 ```bash

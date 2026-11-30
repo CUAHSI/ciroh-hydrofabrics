@@ -1,5 +1,5 @@
 # Water-management test pipeline on a small domain (see params.yaml and README.md).
-# Stage commands match pipelines/water_management/dvc.yaml except for:
+# Stage commands match the removed full-VPU pipelines/water_management/dvc.yaml except for:
 #   - outputs under output/water_management_subset/${domain.name}/;
 #   - `subset`, which cuts the prepared VPU reference to the network draining the domain;
 #   - `subset_inputs`, which clips the diversion/reservoir sources to that network;

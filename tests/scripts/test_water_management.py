@@ -99,7 +99,9 @@ def inputs(tmp_path):
     return reference, final, attrs, data
 
 
-PARAMS = ROOT / "pipelines/water_management/params.yaml"
+# The VPU pipeline (pipelines/water_management) was removed; the subset pipeline keeps the same
+# water_management settings.
+PARAMS = ROOT / "pipelines/water_management_subset/params.yaml"
 CFG = wm.load_config(PARAMS)
 
 
@@ -397,65 +399,8 @@ def test_disabled_corrections_copy_prepared_reference_without_reading_csv(tmp_pa
     assert not missing_csv.exists()
 
 
-def test_dvc_corrections_produce_stable_stage_named_reference():
-    pipeline = (ROOT / "pipelines/water_management/dvc.yaml").read_text()
-    stages = yaml.safe_load(pipeline)["stages"]
-    corrections = stages["reference_corrections"]["do"]
-    prepared = stages["prepare"]["do"]["outs"][0]
-    corrected = corrections["outs"][0]
-    assert corrected.endswith("/reference_hydrofabric_corrected.gpkg")
-    assert prepared in corrections["deps"]
-    assert "reference_corrections.enabled" in corrections["params"]
-    assert corrected.removeprefix("../../ngen-workflow/") in corrections["cmd"]
-    for name in ("refactor", "reconcile"):
-        stage = stages[name]["do"]
-        assert corrected in stage["deps"]
-        assert corrected.removeprefix("../../ngen-workflow/") in stage["cmd"]
-    assert prepared in stages["water_management"]["do"]["deps"]
-    assert "reference_hydrofabric_ready.gpkg" not in pipeline
-    assert "reference_corrections.topology_csv" in corrections["params"]
-    assert "/ngen-workflow/${reference_corrections.topology_csv}" in corrections["cmd"]
-    assert "../../ngen-workflow/${reference_corrections.topology_csv}" in corrections["deps"]
-
-
-def test_dvc_has_one_water_management_stage_with_three_outputs():
-    stages = yaml.safe_load((ROOT / "pipelines/water_management/dvc.yaml").read_text())["stages"]
-    assert {name for name in stages if name.startswith("water_management")} == {"water_management"}
-    stage = stages["water_management"]["do"]
-    assert stages["prepare"]["do"]["outs"][0] in stage["deps"]
-    assert stages["reconcile"]["do"]["outs"][0] in stage["deps"]
-    assert len(stage["outs"]) == 3
-    assert not set(stage["outs"]) & set(stage["deps"])
-    assert set(stage["params"]) == {
-        f"water_management.{key}"
-        for key in {"enabled", "usgs_reference_gpkg", *wm.Config.__dataclass_fields__}
-    }
-    for output in stage["outs"]:
-        assert output.removeprefix("../../ngen-workflow/") in stage["cmd"]
-    assert "../../ngen-workflow/Python/water_management.py" in stage["deps"]
-    assert "../../ngen-workflow/${water_management.usgs_reference_gpkg}" in stage["deps"]
-    assert not any(path.endswith(".csv") for path in stage["deps"])
-
-
-def test_pipeline_keeps_output_names_in_definition():
-    params = yaml.safe_load(PARAMS.read_text())
-    pipeline = (PARAMS.parent / "dvc.yaml").read_text()
-    stages = yaml.safe_load(pipeline)["stages"]
-    assert "output_geopackage_name" not in yaml.safe_dump(params)
-    assert "output_geopackage_name" not in pipeline
-    attributes = stages["minimal_attributes"]["do"]
-    vaa = stages["vaa"]["do"]
-    out = attributes["outs"][0]
-    assert out.endswith("/ngen_hydrofabric_attributes.gpkg")
-    assert out.removeprefix("../../ngen-workflow/") in attributes["cmd"]
-    assert out in vaa["deps"]
-    assert out.removeprefix("../../ngen-workflow/") in vaa["cmd"]
-    assert stages["reconcile"]["do"]["outs"][0].endswith("/ngen_hydrofabric_reconciled.gpkg")
-
-
 def test_water_management_uses_scenario_specific_source_layout():
     params = yaml.safe_load(PARAMS.read_text())
-    stages = yaml.safe_load((PARAMS.parent / "dvc.yaml").read_text())["stages"]
     data = ROOT / "ngen-workflow/data/water_management"
     assert params["reference_corrections"]["topology_csv"] == (
         "data/water_management/corrections/topology.csv"
@@ -469,10 +414,8 @@ def test_water_management_uses_scenario_specific_source_layout():
     assert params["water_management"]["usgs_reference_gpkg"] == (
         "data/water_management/reference_data/usgs_reference/reference_CONUS.gpkg"
     )
-    deps = stages["water_management"]["do"]["deps"]
     for source in ("feature_sources/diversions", "feature_sources/reservoirs",
                    "feature_sources/wade_data", "reference_data/wbd"):
-        assert f"../../ngen-workflow/data/water_management/{source}/" in deps
         pointer = yaml.safe_load((data / f"{source}.dvc").read_text())
         assert pointer["outs"][0]["path"] == Path(source).name
         assert pointer["outs"][0]["md5"].endswith(".dir")

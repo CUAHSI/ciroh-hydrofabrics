@@ -1,6 +1,10 @@
 # Where to Add Water-Management Features in the Reference → Model-Ready Hydrofabric Pipeline
 
 > This markdown only applies to the work in the `water-management-feature-addition` branch of the repo.
+>
+> The full-VPU `pipelines/water_management` pipeline it refers to was later removed (2026-11-30); its
+> after-`reconcile` placement lives on in `pipelines/water_management_subset`, and the before-`refactor`
+> placement is `pipelines/hydrolocation_addition` (see `docs/specs/hydrolocation-addition-spec.md`).
 
 **Prepared for:** CIROH hydrofabrics / Water Management Infra repo (`pipelines/water_management/dvc.yaml`, VPU 14 Upper Colorado)
 **Date:** 2026-11-28
