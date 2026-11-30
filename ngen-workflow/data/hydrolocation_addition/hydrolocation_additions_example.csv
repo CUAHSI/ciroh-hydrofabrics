@@ -1,0 +1,8 @@
+# Example hydrolocation additions for the Strawberry domain (strawberry_14060004, VPU 14).
+# Schema and mapping to the community template: README.md in this folder.
+# Validate: python ngen-workflow/Python/hydrolocation_additions_schema.py <this file> --vpuid 14
+hl_type,hl_link,latitude,longitude,epsg,hl_source,hl_class,flowpath_id,vpuid,link_method,description
+resops,493,40.137146,-111.028275,4326,ResOpsUS,reservoir,944060020,14,lakepond name match,"Soldier Creek Dam (Strawberry Reservoir). DAM_ID is the GRanD id, already present as grand-493."
+diversion,d1042932179,40.248801,-111.03892,4326,WaDE,,11966111,14,nearest order>=3,Currant Creek diversion (Duchesne River System).
+diversion,d1042974087,40.165419,-111.188506,4326,WaDE,,,14,,Indian Creek stockwatering diversion; the pipeline chooses the flowpath.
+diversion,d1042780434,2001160.9,-1213837.6,5070,WaDE,,,,,Same diversion format in EPSG:5070 (latitude = y; longitude = x).

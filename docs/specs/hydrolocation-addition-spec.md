@@ -2,8 +2,8 @@
 
 **Branch:** `hydrolocation-addition` (from `water-management-feature-addition`)
 **Pipeline:** `pipelines/hydrolocation_addition/` (new; existing pipelines are not changed)
-**Status:** in progress (Phase 0 done)
-**Last updated:** 2026-11-29
+**Status:** in progress (Phase 0 done; Phase 1 done)
+**Last updated:** 2026-11-30
 
 ## 1. Goal
 
@@ -37,8 +37,12 @@ covers the data-model side (USGS `event`/`poi`, NOAA `hydrolocations`, ngen `nex
 | F4 | Does refactor split flowlines at hydrolocations? | Only if passed as `events` (argument or a gpkg layer named `events`) with `flowpath_id, REACHCODE, FromMeas, ToMeas, REACH_meas` (+ optional `identifier`). This is the USGS *event* concept. `R/refactor.r` has this commented out, so today a POI sits at the outlet of the whole reference flowpath it is on. |
 | F5 | Does aggregation honor POIs? | `hfaggregate::aggregate_to_distribution(pois = )` accepts `flowpath_id, poi_id` and does not aggregate across them. `R/aggregate.Rmd` only passes `pois` to `aggregate_to_outlets`, whose output `hfngen` does not use. Hence `poi_id` is null in `aggregate_distribution.gpkg` and in ngen, and `nexus.poi_id` / `hydrolocations.nex_id` are empty (notebook Q3). |
 | F6 | Will hfngen/reconcile carry POIs once aggregation has them? | `hfngen::build_nextgen` keeps `flowpaths.poi_id` and joins `hydrolocations` by `poi_id`; `reconcile.Rmd` builds `poi_id → id, nex_id, hf_id` from `network`. Expected to work once F5 is fixed; to be verified (HA-09). |
-| F7 | Community template fit | The `06-hydrolocations-additions` template fields (version, VPU, `hl_reference`, `hl_link`, `hl_source`, lat, lon, EPSG) map onto the NOAA `hydrolocations` schema. The template is still in flux: issue [#2](https://github.com/lynker-spatial/community.fabric/issues/2) shows the validator asking for a "Target Flowpath ID" that the template does not have, and the template's `hl_reference` holds a *type* (`usgs-gage`) while NOAA's `hl_reference` is `<hl_type>-<hl_link>`. |
+| F7 | Community template fit | The `06-hydrolocations` template fields (version, VPU, `hl_reference`, `hl_link`, `hl_source`, target flowpath id, lat, lon, EPSG) map onto the NOAA `hydrolocations` schema. The template is still in flux: issue [#2](https://github.com/lynker-spatial/community.fabric/issues/2) reported the validator asking for a "Target Flowpath ID" that the template lacked; as of 2026-11-29 the template has a required "Target Flowpath ID(s)" field. The template's `hl_reference` holds a *type* (`usgs-gage`) while NOAA's `hl_reference` is `<hl_type>-<hl_link>`. |
 | F8 | Possible duplicates with existing hydrolocations | ResOps `DAM_ID` is a GRanD id; VPU 14 already has 59 `grand` hydrolocations (`hl_link` = GRanD id). NID, wbout and NWS `reservoir`/`lake` types may also overlap. |
+| F9 | Upstream id ranges and POI structure | NOAA v2.2 `hydrolocations`, all 21 VPUs (280,711 rows; v2.3 pipelines read the same files): `hl_id` = 1..280,711, contiguous and unique nationally; `poi_id` = 1..197,050, exactly one per reference flowpath (no flowpath has two, no `poi_id` spans two flowpaths); 1.26 hydrolocations per `poi_id` on average (VPU 14, up to 10). `hl_reference` is not unique (`grand-448` sits on two VPU 14 flowpaths). Both ids are int32 in the gpkg, and `reconcile.Rmd` casts `poi_id` with `as.integer`. |
+| F10 | One POI per flowpath after refactor? | No. `hfrefactor:::.clean` keeps `poi_id`/`hl_id` unchanged and re-indexes `flowpath_id`, so when refactor collapses several reference flowpaths into one, that flowpath carries several `poi_id`s (Strawberry: 4 of 52 refactored flowpaths, e.g. flowpath 6 has 100763 `nwis-09288400` and 100785 `grand-488`/`nid-UT10136`/...). `aggregate_to_distribution` `left_join`s `(flowpath_id, poi_id)` onto flowpaths, so passing such pairs unchanged would duplicate flowpath rows. |
+| F11 | How do the official NOAA v2.2 NextGen hydrofabric and ours treat hydrolocations? | Compared on the Strawberry domain: NOAA reference (`water_management_subset/.../reference/vpu/reference_hydrofabric.gpkg`), official `conus_nextgen.gpkg` (Lynker v2.2), ours (`.../ngen/ngen_hydrofabric_reconciled.gpkg`). **Official:** `hydrolocations` is an attribute table (`hl_x`/`hl_y`, no geometry); all 14 bridges (`nbi`) are dropped; every remaining row (87/87) has a `nex_id` (gages often sit upstream of their nexus point, at the flowpath outlet); `lake`/`lakeparm`/`reservoir`/`rfc` points are in the `lakes` layer (linked by `poi_id`); vocabulary differs (`gages`, `resops`, `wbin`, `ar`; `hl_reference` = type, `hl_uri` = `<type>-<link>`). VPU 14: 3,546 nexuses carry POIs and only 1 nexus has two. **Ours:** keeps a `hydrolocations` point layer with all types, bridges included (83 rows), no `lakes` layer, and `nex_id` empty everywhere because no POIs reach aggregation (F5). The community process (`community.fabric` issue → `export_hydrofabric_issues.py` CSV) assigns no `hl_id`/`poi_id`; there is no published rule for how official builds index or number new hydrolocations. |
+| F12 | Where do points sit on their flowpath? | VPU 14 reference `reachmeas` (0 = outlet): dams median 0 (NHD breaks flowlines at dams), bridges median 48. Strawberry water-management points: the two ResOps reservoirs are on 0.1/0.8 km flowpaths and already exist as `grand`/`nid` hydrolocations; the 5 diversions are 0.3-5.3 km from their linked flowpath (water-right locations linked by name/stream order), so a split position on the channel is not meaningful. `hfrefactor::refactor(avoid = )` keeps listed flowpaths from collapsing without splitting them. |
 
 ### 2.1 Relation to the earlier placement decision
 
@@ -92,12 +96,20 @@ harmonizers (§3.3) generate it.
 | `epsg` | yes | `New EPSG Code(s)` | CRS of the coordinates. |
 | `hl_source` | no | `hl_source` | Data provider; defaults to the `contributor` param. |
 | `hl_class` | no | – | NOAA class (`dam`, `reservoir`, `waterbody`, `gage`, `diversion`, ...). Defaults from a `hl_type → hl_class` map in params. Drives `aggregate.poi_classes`. |
-| `flowpath_id` | no | (validator's "Target Flowpath ID") | Reference flowpath id (COMID). When given it is used as-is (validated to exist); otherwise the generic linker chooses it. |
+| `flowpath_id` | no | `Target Flowpath ID(s)` | Reference flowpath id (COMID). When given it is used as-is (validated to exist); otherwise the generic linker chooses it. Required by the template, so HA-13 fills it from the linker before export. |
 | `vpuid` | no | `VPU(s)` | Checked against the pipeline VPU. |
 | `link_method` | no | – | Filled by harmonizers to record how `flowpath_id` was chosen. |
 | `description` | no | `Describe the issue / Additional Details` | Free text. |
 
 `hl_uri`, `hl_id`, `poi_id`, `pathmeas`, `reachmeas` are computed by `hydrolocation_addition`.
+
+Implemented in HA-02: validator `ngen-workflow/Python/hydrolocation_additions_schema.py`
+(`load_additions` for the pipeline, CLI for users), example and full rules plus the template mapping in
+[`ngen-workflow/data/hydrolocation_addition/`](../../ngen-workflow/data/hydrolocation_addition/README.md),
+tests in `tests/scripts/test_hydrolocation_additions_schema.py`. Rules beyond the table above:
+unknown columns are errors; `hl_type`/`hl_class` are `[a-z0-9_]+` (no `-`, so `hl_reference` splits
+cleanly); a row with no `hl_class` and an `hl_type` without a default class is an error; for a
+projected EPSG, `latitude`/`longitude` hold y/x.
 
 ### 3.3 Source harmonizers
 
@@ -127,15 +139,14 @@ gpkg with rows appended to `hydrolocations` (same schema as the NOAA layer) and 
    flowpath within `hydrolocation_addition.snap_meters`; otherwise report as unlinked and skip.
 4. Compute `reachmeas` (point projected onto the flowpath, scaled to `frommeas`..`tomeas`) and
    `pathmeas`, so the rows can be used as refactor events later (HA-14).
-5. Assign ids (HA-03): new `hl_id`; reuse the existing `poi_id` of a flowpath that already has
-   one, else a new `poi_id`.
-6. Detect rows that already exist in the hydrofabric and skip them (HA-07), so duplicates are
+5. Detect rows that already exist in the hydrofabric and skip them (HA-07), so duplicates are
    never added. A row is "already available" when any of these match an existing hydrolocation:
    1. same `hl_reference` (`<hl_type>-<hl_link>`);
    2. same `hl_link` and a mapped equivalent `hl_type` (e.g. ResOps `DAM_ID` = GRanD id vs.
       existing `grand`; NID id vs. `nid`), configured in params;
    3. same `flowpath_id` and same `hl_class` within `hydrolocation_addition.duplicate_distance_m`
       (spatial check, reported separately because it is weaker evidence).
+6. Assign `hl_id` and `poi_id` to the remaining rows (§3.6), so skipped rows use no ids.
 7. Print a clear summary to the pipeline log and write it to the report table, for example:
 
    ```
@@ -155,8 +166,48 @@ gpkg with rows appended to `hydrolocations` (same schema as the NOAA layer) and 
 - Every added row is present in the refactored `hydrolocations` and the final ngen
   `hydrolocations`.
 - Every hydrolocation whose class is in `aggregate.poi_classes` has a non-empty `nex_id`, and its
-  nexus lies at the outlet of the flowpath it was indexed to.
+  nexus lies at the outlet of the flowpath it was indexed to, except POIs shadowed by refactor
+  (§3.6 rule 4), which are listed instead.
+- No hydrolocation is lost: every row of the reference `hydrolocations` (existing + added) inside
+  the domain network is in the final ngen `hydrolocations` layer, with or without `nex_id`.
 - Report catchment/nexus counts against the `water_management_subset` baseline.
+
+### 3.6 Id rules (HA-03)
+
+Implemented for the reference level in `ngen-workflow/Python/hydrolocation_ids.py`
+(`assign_ids`), tested in `tests/scripts/test_hydrolocation_ids.py`; used by HA-04. Evidence: F9, F10.
+
+1. **No collisions with upstream ids.** New `hl_id` and `poi_id` start at
+   `hydrolocation_addition.id_offset` (default 1,000,000,000; added to params with the HA-04
+   stage). This is >3,500× the NOAA v2.2 maxima (F9), leaves room for upstream growth, and keeps
+   ids within int32 (max 2,147,483,647) as required by the gpkg layer and `reconcile.Rmd`. Ids
+   below the offset are upstream; ids at or above it are community additions, so they are easy
+   to recognize. If the input already holds community ids, numbering continues after the largest
+   one. The offset must be 1..int32 max, and allocation fails rather than overflow int32. This is
+   a local convention: the community process defines no id rule (its export script submits rows
+   without `hl_id`/`poi_id`; Lynker assigns ids in the official build, F11), so ids are not
+   expected to match official ones.
+2. **Stable, row-ordered allocation.** A new `hl_id` per added row, in input order (CSVs in the
+   order given, rows in file order). Appending rows keeps the ids of earlier rows. Rows skipped
+   as unlinked or duplicate (§3.4 steps 3, 5) get no ids. `hl_reference` remains the stable key
+   across runs; ids are not.
+3. **One `poi_id` per reference flowpath (reuse for co-located points).** As in NOAA (F9), a POI
+   is a flowpath outlet, and every hydrolocation on that flowpath shares its `poi_id`. An addition
+   on a flowpath that already has a `poi_id` reuses it (`poi_reused` in the report); additions
+   on the same flowpath with no existing POI share one new `poi_id`, numbered in order of first
+   appearance. Input with two `poi_id`s on one flowpath is rejected. When refactor events split
+   flowpaths at points (HA-14), "co-located" will mean same flowpath *and* same split segment.
+4. **One `poi_id` per refactored flowpath for aggregation (open; decided in HA-08).** After
+   refactor, collapsed flowpaths can carry several `poi_id`s (F10), which `aggregate_to_distribution`
+   cannot take. Only POIs whose `hl_class` is in `aggregate.poi_classes` are affected; all others
+   are carried as hydrolocations regardless. Options, in order of preference:
+   1. Pass the selected POI flowpaths (reference COMIDs) to `hfrefactor::refactor(avoid = )`,
+      which excludes them from collapse *without* splitting them (they are not events). This
+      should reproduce the official result of about one POI per nexus (F11).
+   2. Fallback for any flowpath that still carries several selected POIs: keep the POI on the
+      most downstream reference member (lowest reference `hydroseq`; ties → lowest `poi_id`), as
+      that is where the outlet nexus sits. The others are *shadowed*: their hydrolocations stay
+      in the layer without an own nexus, and HA-08 logs and reports them.
 
 ## 4. Task list
 
@@ -167,16 +218,16 @@ Status: `todo` · `doing` · `done` · `blocked`. Update this table as work prog
 | **Phase 0: scaffold** | | | |
 | HA-01 | Create `pipelines/hydrolocation_addition/` (`dvc.yaml`, `params.yaml`, `README.md`) as a copy of `water_management_subset` with outputs under `output/hydrolocation_addition/<domain>/` and without `subset_inputs`/`water_management`. Run it and confirm outputs up to `reconcile` match the baseline. | – | done |
 | **Phase 1: contribution format** | | | |
-| HA-02 | Define the `hydrolocation_additions.csv` schema (§3.2): Python validator, example CSV under `ngen-workflow/data/hydrolocation_addition/`, and a short doc of the mapping to the community template. | HA-01 | todo |
-| HA-03 | Define id rules: `hl_id`/`poi_id` allocation that cannot collide with upstream ids (e.g. offset param), `poi_id` reuse for co-located points, and one `poi_id` per flowpath for aggregation. | HA-02 | todo |
+| HA-02 | Define the `hydrolocation_additions.csv` schema (§3.2): Python validator, example CSV under `ngen-workflow/data/hydrolocation_addition/`, and a short doc of the mapping to the community template. | HA-01 | done |
+| HA-03 | Define id rules: `hl_id`/`poi_id` allocation that cannot collide with upstream ids (e.g. offset param), `poi_id` reuse for co-located points, and one `poi_id` per flowpath for aggregation. | HA-02 | done |
 | **Phase 2: generic indexing** | | | |
 | HA-04 | Implement `ngen-workflow/Python/hydrolocation_addition.py` + bash wrapper + DVC stage (§3.4). | HA-02, HA-03 | todo |
 | HA-05 | Unit tests for validation, linking, measures, ids, duplicates (`tests/`). | HA-04 | todo |
 | **Phase 3: water-management harmonizer** | | | |
 | HA-06 | Implement `harmonize_water_management.py` (§3.3) producing additions rows + attribute tables; DVC stage `harmonize_sources` that also clips to the domain (replaces `subset_inputs`). | HA-02 | todo |
-| HA-07 | Duplicate detection against existing hydrolocations (§3.4 steps 6-7): matching rules by `hl_reference`, mapped ids (GRanD ↔ `grand`, NID ↔ `nid`, NWS `reservoir`/`lake`) and location + class; the `hl_type` for ResOps reservoirs; the log summary ("x submitted, y already available, z added") and the audit rows in `hydrolocation_additions_report`. Tests cover each rule. | HA-04, HA-06 | todo |
+| HA-07 | Duplicate detection against existing hydrolocations (§3.4 steps 5 and 7): matching rules by `hl_reference`, mapped ids (GRanD ↔ `grand`, NID ↔ `nid`, NWS `reservoir`/`lake`) and location + class; the `hl_type` for ResOps reservoirs; the log summary ("x submitted, y already available, z added") and the audit rows in `hydrolocation_additions_report`. Tests cover each rule. | HA-04, HA-06 | todo |
 | **Phase 4: POIs drive the network** | | | |
-| HA-08 | New `R/aggregate_pois.Rmd` (copy of `aggregate.Rmd`) passing refactored hydrolocations filtered by `aggregate.poi_classes` as `pois` to `aggregate_to_distribution`; choose the default class list. | HA-04 | todo |
+| HA-08 | New `R/aggregate_pois.Rmd` (copy of `aggregate.Rmd`) passing refactored hydrolocations filtered by `aggregate.poi_classes` as `pois` to `aggregate_to_distribution`, reduced to one `poi_id` per refactored flowpath (§3.6 rule 4: refactor `avoid` first, shadowing fallback). Choose the default class list by running Strawberry with no POIs, dams/reservoirs only, and the official class set (F11), comparing catchment/nexus counts against the baseline. Proposed tiers: carry-only (diversions, bridges), POI (dams/reservoirs, possibly gages/waterbodies/HUC12), split (none by default, HA-14). | HA-04 | todo |
 | HA-09 | Verify `poi_id`/`nex_id` flow through hfngen and `reconcile`; if `reconcile.Rmd` needs changes, use a copy for this pipeline only. | HA-08 | todo |
 | HA-10 | `hydrolocation_attributes` stage: join harmonizer attribute tables to the final gpkg by `hl_reference`. | HA-06, HA-09 | todo |
 | **Phase 5: validation and docs** | | | |
@@ -200,3 +251,10 @@ Status: `todo` · `doing` · `done` · `blocked`. Update this table as work prog
 | 2026-11-29 | Features already in the hydrofabric are never added again; the pipeline log states how many of the submitted hydrolocations were already available and why (HA-07). |
 | 2026-11-29 | `docs/research/water-management-stage-placement.md` is scoped to the `water-management-feature-addition` branch only. |
 | 2026-11-29 | Contribution CSV mirrors the community `06-hydrolocations-additions` template, plus optional `flowpath_id`, `hl_class`, `link_method`. |
+| 2026-11-29 | Unknown columns in the additions CSV are errors (catches typos in optional columns). `hl_type` names an id system and is never reused for another system's ids (NOAA `reservoir` holds NWS ids, so ResOpsUS dams use `resops`, as in the official NOAA v2.2 NextGen hydrofabric). |
+| 2026-11-29 | New `hl_id`/`poi_id` start at `hydrolocation_addition.id_offset` = 1,000,000,000 (int32-safe, far above NOAA maxima); allocation follows row order and continues after existing community ids (§3.6). |
+| 2026-11-29 | One `poi_id` per reference flowpath (reuse existing, share new). How to get one POI per refactored flowpath is decided in HA-08 (§3.6 rule 4). |
+| 2026-11-30 | No hydrolocation is lost: unlike the official build (which drops bridges), every existing and added hydrolocation is carried to the final ngen `hydrolocations` layer; only those in `aggregate.poi_classes` get an own nexus (F11). |
+| 2026-11-30 | Additions are appended by the `hydrolocation_addition` stage to the domain's corrected reference gpkg (a DVC stage output); the DVC-imported `superconus/hydrolocations/*.parquet` stay unchanged. |
+| 2026-11-30 | No splitting at hydrolocations by default (they are POIs, not events); per-point events only as an opt-in later (HA-14) (F12). |
+| 2026-11-30 | The `hl_id`/`poi_id` offset is a local convention; no upstream id rule exists (F11). `resops` is the official `hl_type` for ResOpsUS dams. |
