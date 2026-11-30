@@ -15,13 +15,16 @@ Steps (docs/specs/hydrolocation-addition-spec.md, section 3.4):
    reported as unlinked;
 4. compute `pathmeas` (percent of the flowpath length from its outlet) and `reachmeas` (the same
    position on the NHD reach, scaled to `frommeas`..`tomeas`), as in the NOAA layer;
-5. duplicate detection against existing hydrolocations is not done yet (HA-07);
-6. assign `hl_id`/`poi_id` to the linked rows (hydrolocation_ids.py, section 3.6);
+5. skip rows already in the hydrofabric (HA-07): same `hl_reference`, same `hl_link` with an
+   equivalent `hl_type` (`--equivalent-hl-types`), or same `flowpath_id` and `hl_class` within
+   `--duplicate-distance-m` of an existing hydrolocation;
+6. assign `hl_id`/`poi_id` to the rows that are added (hydrolocation_ids.py, section 3.6);
 7. print a summary and write the report table.
 
 Usage:
     python hydrolocation_addition.py <reference_gpkg> <out_gpkg> <additions_csv> [<additions_csv> ...]
         [--vpuid 14] [--contributor NAME] [--snap-meters 1000] [--id-offset 1000000000]
+        [--duplicate-distance-m 100] [--equivalent-hl-types resops=grand,lake=lakeparm]
 """
 
 from __future__ import annotations
@@ -38,13 +41,24 @@ import pyogrio
 import shapely
 from pyproj import Transformer
 
-from hydrolocation_additions_schema import AdditionsValidationError, load_additions
+from hydrolocation_additions_schema import (
+    NO_ROWS,
+    AdditionsValidationError,
+    find_problems,
+    normalize,
+    read_additions,
+)
 from hydrolocation_ids import DEFAULT_ID_OFFSET, assign_ids
 
 HYDROLOCATIONS_LAYER = "hydrolocations"
 FLOWPATHS_LAYER = "flowpaths"
 REPORT_LAYER = "hydrolocation_additions_report"
 DEFAULT_SNAP_METERS = 1000.0
+DEFAULT_DUPLICATE_DISTANCE_M = 100.0
+# Groups of hl_types whose hl_link names the same feature: a ResOps DAM_ID is the GRanD id, and the
+# NWS lake/lakeparm rows carry the same NHD waterbody COMID. A NID id submitted as `nid` needs no
+# mapping (same hl_reference).
+DEFAULT_EQUIVALENT_HL_TYPES = "resops=grand,lake=lakeparm"
 
 # hl_uri per hl_type, following the URIs in the NOAA v2.2 hydrolocations layer. Types not listed
 # (grand, nbi, diversion, ...) have no hl_uri there either and are left empty.
@@ -58,6 +72,12 @@ HL_URI_TEMPLATES = {
 
 ADDED = "added"
 UNLINKED = "unlinked"
+DUPLICATE = "duplicate"
+
+BY_REFERENCE = "hl_reference"
+BY_MAPPED_ID = "mapped id"
+BY_LOCATION = "location + class"
+DUPLICATE_RULES = [BY_REFERENCE, BY_MAPPED_ID, BY_LOCATION]
 
 REPORT_COLUMNS = [
     "source_file",
@@ -69,6 +89,9 @@ REPORT_COLUMNS = [
     "hl_source",
     "status",
     "reason",
+    "duplicate_rule",
+    "matched_hl_id",
+    "matched_hl_reference",
     "flowpath_id",
     "link_method",
     "link_distance_m",
@@ -80,6 +103,19 @@ REPORT_COLUMNS = [
 ]
 
 
+def load_one_additions(path: Path | str, vpuid: str | None = None, contributor: str | None = None) -> pd.DataFrame:
+    """Like hydrolocation_additions_schema.load_additions, but a header-only file is valid.
+
+    A source with no points in the domain (e.g. no diversions) yields a header-only CSV, which
+    the pipeline treats as 0 submitted. Missing or unknown columns are still errors.
+    """
+    df = read_additions(path)
+    problems = [p for p in find_problems(df, vpuid=vpuid) if p != NO_ROWS]
+    if problems:
+        raise AdditionsValidationError(problems)
+    return normalize(df, contributor=contributor)
+
+
 def load_all_additions(
     paths: list[Path | str],
     vpuid: str | None = None,
@@ -89,12 +125,13 @@ def load_all_additions(
 
     Adds `source_file` and `source_row` (1-based data row, as in validator messages) so every
     report row points back to its input. Raises AdditionsValidationError listing the problems of
-    every file, or the (hl_type, hl_link) pairs repeated across files.
+    every file, or the (hl_type, hl_link) pairs repeated across files. Header-only files add no
+    rows.
     """
     tables, problems = [], []
     for path in paths:
         try:
-            table = load_additions(path, vpuid=vpuid, contributor=contributor)
+            table = load_one_additions(path, vpuid=vpuid, contributor=contributor)
         except AdditionsValidationError as err:
             problems += [f"{path}: {p}" for p in err.problems]
             continue
@@ -182,6 +219,87 @@ def link_flowpaths(points: gpd.GeoDataFrame, flowpaths: gpd.GeoDataFrame, snap_m
     return out
 
 
+def parse_equivalent_hl_types(text: str | None) -> dict[str, set[str]]:
+    """Parse `"resops=grand,lake=lakeparm"` into {hl_type: the other hl_types of its groups}.
+
+    Groups are separated by commas and their types by `=`; a type in several groups is equivalent
+    to the union of them. An empty string means no equivalences.
+    """
+    equivalents: dict[str, set[str]] = {}
+    for group in filter(None, (g.strip() for g in (text or "").split(","))):
+        types = {t.strip() for t in group.split("=") if t.strip()}
+        if len(types) < 2:
+            raise ValueError(f"equivalent hl_type group needs at least two types: {group!r}")
+        for hl_type in types:
+            equivalents.setdefault(hl_type, set()).update(types - {hl_type})
+    return equivalents
+
+
+def find_duplicates(
+    linked: gpd.GeoDataFrame,
+    existing: gpd.GeoDataFrame,
+    equivalent_hl_types: dict[str, set[str]] | None = None,
+    distance_m: float = DEFAULT_DUPLICATE_DISTANCE_M,
+) -> gpd.GeoDataFrame:
+    """Mark rows that already exist in `existing` hydrolocations as duplicates (spec step 5).
+
+    Rules, in order (the first match is reported):
+    1. `hl_reference`: same `<hl_type>-<hl_link>`;
+    2. `mapped id`: same `hl_link` and an equivalent `hl_type` (`equivalent_hl_types`);
+    3. `location + class`: same `flowpath_id` and `hl_class` within `distance_m` (weaker evidence,
+       so only linked rows are checked).
+    Rules 1 and 2 also apply to unlinked rows: a feature that is already present is reported as
+    such rather than as unlinked. Returns a copy with `status`/`reason` updated and
+    `duplicate_rule`, `matched_hl_id`, `matched_hl_reference` filled for duplicates; among several
+    matches the lowest `hl_id` wins for rules 1-2 and the nearest point for rule 3.
+    """
+    out = linked.copy()
+    out["duplicate_rule"] = pd.Series(pd.NA, index=out.index, dtype="string")
+    out["matched_hl_id"] = pd.Series(pd.NA, index=out.index, dtype="Int64")
+    out["matched_hl_reference"] = pd.Series(pd.NA, index=out.index, dtype="string")
+    if existing.empty:
+        return out
+
+    existing = existing.to_crs(out.crs) if existing.crs is not None and out.crs is not None else existing
+    by_id = existing.sort_values("hl_id")
+    first_by_reference = by_id.drop_duplicates("hl_reference").set_index("hl_reference", drop=False)
+    first_by_type_link = by_id.assign(hl_link=by_id["hl_link"].astype(str)).drop_duplicates(["hl_type", "hl_link"])
+    first_by_type_link = first_by_type_link.set_index(["hl_type", "hl_link"], drop=False)
+    equivalents = equivalent_hl_types or {}
+
+    def mark(row, rule, match, detail=""):
+        out.loc[row, ["status", "duplicate_rule"]] = [DUPLICATE, rule]
+        out.loc[row, "matched_hl_id"] = int(match["hl_id"])
+        out.loc[row, "matched_hl_reference"] = match["hl_reference"]
+        out.loc[row, "reason"] = (
+            f"already in the hydrofabric as {match['hl_reference']} (hl_id {int(match['hl_id'])}), by {rule}{detail}"
+        )
+
+    for row, addition in out.iterrows():
+        if addition["hl_reference"] in first_by_reference.index:
+            mark(row, BY_REFERENCE, first_by_reference.loc[addition["hl_reference"]])
+            continue
+        candidates = [
+            (hl_type, str(addition["hl_link"])) for hl_type in sorted(equivalents.get(addition["hl_type"], ()))
+        ]
+        matches = [first_by_type_link.loc[key] for key in candidates if key in first_by_type_link.index]
+        if matches:
+            mark(row, BY_MAPPED_ID, min(matches, key=lambda m: m["hl_id"]))
+            continue
+        if addition["status"] != ADDED:
+            continue
+        same = existing[
+            (existing["flowpath_id"] == addition["flowpath_id"]) & (existing["hl_class"] == addition["hl_class"])
+        ]
+        if len(same):
+            distances = same.geometry.distance(addition.geometry)
+            nearby = same.assign(distance=distances)[distances <= distance_m]
+            if len(nearby):
+                match = nearby.sort_values(["distance", "hl_id"]).iloc[0]
+                mark(row, BY_LOCATION, match, f" ({match['distance']:.0f} m apart)")
+    return out
+
+
 def compute_measures(points: gpd.GeoDataFrame, flowpaths: gpd.GeoDataFrame) -> pd.DataFrame:
     """Return `pathmeas` and `reachmeas` for points with a linked `flowpath_id` (spec step 4).
 
@@ -215,8 +333,20 @@ def hydrolocation_rows(added: gpd.GeoDataFrame, layer: gpd.GeoDataFrame) -> gpd.
 def summary_text(report: pd.DataFrame) -> str:
     """Human-readable summary of the report, for the pipeline log (spec step 7)."""
     added = report[report["status"] == ADDED]
+    duplicates = report[report["status"] == DUPLICATE]
+    rule_counts = duplicates["duplicate_rule"].value_counts()
+    mapped_types = sorted(
+        duplicates.loc[duplicates["duplicate_rule"] == BY_MAPPED_ID, "matched_hl_reference"]
+        .str.split("-", n=1).str[0].unique()
+    )
+    by_rule = []
+    for rule in DUPLICATE_RULES:
+        label = f"by {rule}" + (f" ({', '.join(mapped_types)})" if rule == BY_MAPPED_ID and mapped_types else "")
+        by_rule.append(f"{label}: {rule_counts.get(rule, 0):,}")
     lines = [
         f"Hydrolocation additions: {len(report):,} submitted",
+        f"  already in the hydrofabric (skipped): {len(duplicates):,}",
+        "    " + " | ".join(by_rule),
         f"  unlinked to a flowpath (skipped): {(report['status'] == UNLINKED).sum():,}",
         f"  added: {len(added):,} (poi_id reused: {int(added['poi_reused'].sum()):,}, "
         f"new poi_id: {added.loc[~added['poi_reused'].astype(bool), 'poi_id'].nunique():,})",
@@ -224,11 +354,14 @@ def summary_text(report: pd.DataFrame) -> str:
     by_type = []
     for hl_type, group in report.groupby("hl_type", sort=True):
         counts = group["status"].value_counts()
-        part = f"{hl_type} {len(group):,} submitted, {counts.get(ADDED, 0):,} added"
+        part = (
+            f"{hl_type} {len(group):,} submitted, {counts.get(DUPLICATE, 0):,} already available, "
+            f"{counts.get(ADDED, 0):,} added"
+        )
         if counts.get(UNLINKED, 0):
             part += f", {counts[UNLINKED]:,} unlinked"
         by_type.append(part)
-    lines.append("By hl_type: " + "; ".join(by_type))
+    lines.append("By hl_type: " + ("; ".join(by_type) or "none"))
     return "\n".join(lines)
 
 
@@ -240,13 +373,18 @@ def add_hydrolocations(
     contributor: str | None = None,
     snap_meters: float = DEFAULT_SNAP_METERS,
     id_offset: int = DEFAULT_ID_OFFSET,
+    duplicate_distance_m: float = DEFAULT_DUPLICATE_DISTANCE_M,
+    equivalent_hl_types: str | dict[str, set[str]] | None = DEFAULT_EQUIVALENT_HL_TYPES,
 ) -> pd.DataFrame:
     """Write `out_gpkg` (a copy of `reference_gpkg` with additions appended) and return the report."""
     flowpaths = gpd.read_file(reference_gpkg, layer=FLOWPATHS_LAYER, columns=["id", "frommeas", "tomeas"])
     existing = gpd.read_file(reference_gpkg, layer=HYDROLOCATIONS_LAYER)
 
     additions = load_all_additions(additions_csvs, vpuid=vpuid, contributor=contributor)
+    if not isinstance(equivalent_hl_types, dict):
+        equivalent_hl_types = parse_equivalent_hl_types(equivalent_hl_types)
     linked = link_flowpaths(to_points(additions, flowpaths.crs), flowpaths, snap_meters)
+    linked = find_duplicates(linked, existing, equivalent_hl_types, duplicate_distance_m)
 
     # Measures and ids only for the rows that will be added, so skipped rows use no ids.
     keep = linked["status"] == ADDED
@@ -258,6 +396,7 @@ def add_hydrolocations(
     report["poi_reused"] = report["poi_reused"].astype("boolean")
     report = pd.DataFrame(report[REPORT_COLUMNS])
     report["flowpath_id"] = report["flowpath_id"].astype("Int64")
+    report["matched_hl_id"] = report["matched_hl_id"].astype("Int64")
 
     out_gpkg = Path(out_gpkg)
     out_gpkg.parent.mkdir(parents=True, exist_ok=True)
@@ -278,13 +417,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--snap-meters", type=float, default=DEFAULT_SNAP_METERS,
                         help="max distance to the nearest flowpath for rows without flowpath_id")
     parser.add_argument("--id-offset", type=int, default=DEFAULT_ID_OFFSET, help="first hl_id/poi_id for additions")
+    parser.add_argument("--duplicate-distance-m", type=float, default=DEFAULT_DUPLICATE_DISTANCE_M,
+                        help="max distance to an existing hydrolocation of the same flowpath and hl_class")
+    parser.add_argument("--equivalent-hl-types", default=DEFAULT_EQUIVALENT_HL_TYPES,
+                        help='hl_types whose hl_link names the same feature, e.g. "resops=grand,lake=lakeparm"')
     args = parser.parse_args(argv)
 
+    try:
+        equivalents = parse_equivalent_hl_types(args.equivalent_hl_types)
+    except ValueError as err:
+        parser.error(str(err))
     try:
         report = add_hydrolocations(
             args.reference_gpkg, args.additions_csvs, args.out_gpkg,
             vpuid=args.vpuid, contributor=args.contributor,
             snap_meters=args.snap_meters, id_offset=args.id_offset,
+            duplicate_distance_m=args.duplicate_distance_m, equivalent_hl_types=equivalents,
         )
     except AdditionsValidationError as err:
         print(f"Invalid hydrolocation additions: {len(err.problems)} problem(s)", file=sys.stderr)
@@ -293,6 +441,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(summary_text(report))
+    for row in report[report["status"] == DUPLICATE].itertuples():
+        print(f"  already available: {row.hl_reference} ({row.source_file} row {row.source_row}): {row.reason}")
     for row in report[report["status"] == UNLINKED].itertuples():
         print(f"  unlinked: {row.hl_reference} ({row.source_file} row {row.source_row}): {row.reason}")
     print(f"Wrote {args.out_gpkg} (layers {HYDROLOCATIONS_LAYER}, {REPORT_LAYER})")

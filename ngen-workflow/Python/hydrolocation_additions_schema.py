@@ -36,6 +36,10 @@ ALL_COLUMNS = REQUIRED_COLUMNS + OPTIONAL_COLUMNS
 # Column order of the normalized table; hl_reference is derived from hl_type and hl_link.
 NORMALIZED_COLUMNS = ["hl_type", "hl_link", "hl_reference"] + ALL_COLUMNS[2:]
 
+# Problem reported for a table with valid columns but no data rows. The pipeline loader
+# (hydrolocation_addition.load_all_additions) accepts such a table as 0 submitted.
+NO_ROWS = "no rows"
+
 # hl_type is the prefix of NOAA hl_reference (`<hl_type>-<hl_link>`), so it must not contain "-".
 TOKEN_PATTERN = re.compile(r"^[a-z0-9_]+$")
 
@@ -107,7 +111,7 @@ def find_problems(df: pd.DataFrame, vpuid: str | None = None) -> list[str]:
         problems.append(f"missing required columns: {', '.join(missing)}")
         return problems
     if df.empty:
-        return problems + ["no rows"]
+        return problems + [NO_ROWS]
 
     for col in REQUIRED_COLUMNS:
         empty = df[col].isna()

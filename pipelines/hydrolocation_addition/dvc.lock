@@ -164,7 +164,7 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_hydrolocations.gpkg
       hash: md5
-      md5: c9c881f9f39696a1a94861e4d5edbf8f
+      md5: ce232649b5fcb8dd27d1277201d13c90
       size: 2347008
     params:
       params.yaml:
@@ -176,7 +176,7 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_refactored.gpkg
       hash: md5
-      md5: 5a59562ede49e744a705302d735510c5
+      md5: e136c8b411ebb65bf030cb25f335c897
       size: 2076672
   aggregate:
     cmd: "docker compose run --rm hydrofabric ./bash/run-aggregate.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_refactored.gpkg
@@ -191,7 +191,7 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_refactored.gpkg
       hash: md5
-      md5: 5a59562ede49e744a705302d735510c5
+      md5: e136c8b411ebb65bf030cb25f335c897
       size: 2076672
     params:
       params.yaml:
@@ -202,12 +202,12 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/aggregate/aggregate_distribution.gpkg
       hash: md5
-      md5: aa3196338ed9ce2d6f1bd59876d53509
+      md5: a4ace87313e00bc711fc395529859b68
       size: 1953792
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/aggregate/aggregate_outlets.gpkg
       hash: md5
-      md5: 8f2f4340564f96a6573341477e5c3629
+      md5: 1bf68fb9e16fa4ea3909a9c9edc47881
       size: 626688
   hfngen:
     cmd: "docker compose run --rm hydrofabric ./bash/run-hfngen.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/aggregate/aggregate_distribution.gpkg
@@ -221,18 +221,18 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/aggregate/aggregate_distribution.gpkg
       hash: md5
-      md5: aa3196338ed9ce2d6f1bd59876d53509
+      md5: a4ace87313e00bc711fc395529859b68
       size: 1953792
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_refactored.gpkg
       hash: md5
-      md5: 5a59562ede49e744a705302d735510c5
+      md5: e136c8b411ebb65bf030cb25f335c897
       size: 2076672
     outs:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric.gpkg
       hash: md5
-      md5: d5e8fe4c4ef9580238701aff309f8b72
+      md5: 2e69af081867b91399b4b831e2c5ed90
       size: 4009984
   minimal_attributes:
     cmd: "docker compose run --rm hydrofabric ./bash/run-minimal-attributes.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric.gpkg
@@ -269,13 +269,13 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric.gpkg
       hash: md5
-      md5: d5e8fe4c4ef9580238701aff309f8b72
+      md5: 2e69af081867b91399b4b831e2c5ed90
       size: 4009984
     outs:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_attributes.gpkg
       hash: md5
-      md5: 064565bc8830449c76cd49754d061437
+      md5: 89f0cfb5d72d07e7fdaaf54e5a319158
       size: 4161536
   vaa:
     cmd: "docker compose run --rm hydrofabric ./bash/run-vaa.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_attributes.gpkg
@@ -316,13 +316,13 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_attributes.gpkg
       hash: md5
-      md5: 064565bc8830449c76cd49754d061437
+      md5: 89f0cfb5d72d07e7fdaaf54e5a319158
       size: 4161536
     outs:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_vaa.gpkg
       hash: md5
-      md5: 6bdd951d9e2986b0bb1289518f6c77a9
+      md5: 340222e8a562ad550ff34d7fd044e769
       size: 4497408
   reconcile:
     cmd: "docker compose run --rm hydrofabric ./bash/run-reconcile.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_vaa.gpkg
@@ -341,7 +341,7 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_vaa.gpkg
       hash: md5
-      md5: 6bdd951d9e2986b0bb1289518f6c77a9
+      md5: 340222e8a562ad550ff34d7fd044e769
       size: 4497408
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_corrected.gpkg
@@ -352,36 +352,36 @@ stages:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_reconciled.gpkg
       hash: md5
-      md5: b5f80bfd9040e68aaabe8bc87c006280
+      md5: 5e8c944de509b627251a835c4c691ead
       size: 4550656
   hydrolocation_addition:
     cmd: "docker compose run --rm hydrofabric ./bash/run-hydrolocation-addition.sh
       /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_corrected.gpkg
       /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_hydrolocations.gpkg
-      14 \"CUAHSI\" 1000 1000000000 true /ngen-workflow/data/hydrolocation_addition/hydrolocation_additions_example.csv\n"
+      14 \"CUAHSI\" 1000 1000000000 100 \"resops=grand,lake=lakeparm\" true /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/harmonized/water_management_additions.csv\n"
     deps:
     - path: ../../ngen-workflow/Python/hydrolocation_addition.py
       hash: md5
-      md5: 43a8afd05100ede3185a6191956ef287
-      size: 13951
+      md5: ddf2a36ec681685ccfac1f7abb8913e0
+      size: 21659
     - path: ../../ngen-workflow/Python/hydrolocation_additions_schema.py
       hash: md5
-      md5: 7f9cc46c68ea38d5e706b36b9a0df707
-      size: 9812
+      md5: 7ee5051f4f25773ed43b9b4cca91267b
+      size: 10002
     - path: ../../ngen-workflow/Python/hydrolocation_ids.py
       hash: md5
       md5: 6ab7910466acfecf4f9441eee0319233
       size: 3732
     - path: ../../ngen-workflow/bash/run-hydrolocation-addition.sh
       hash: md5
-      md5: f17bd46d5983c184a9bb1ed8ec24baa3
-      size: 974
+      md5: be3886840e9fbfb5b98ccdb0135a0093
+      size: 1224
       isexec: true
     - path: 
-        ../../ngen-workflow/data/hydrolocation_addition/hydrolocation_additions_example.csv
+        ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/harmonized/water_management_additions.csv
       hash: md5
-      md5: 9d44371e3d0c04a2057f1b983364dcd1
-      size: 939
+      md5: babd816ee40b477f1bb2eda3bb617413
+      size: 818
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_corrected.gpkg
       hash: md5
@@ -389,15 +389,119 @@ stages:
       size: 2338816
     params:
       params.yaml:
-        hydrolocation_addition.additions_csv: 
-          data/hydrolocation_addition/hydrolocation_additions_example.csv
         hydrolocation_addition.contributor: CUAHSI
+        hydrolocation_addition.duplicate_distance_m: 100
         hydrolocation_addition.enabled: true
+        hydrolocation_addition.equivalent_hl_types: resops=grand,lake=lakeparm
         hydrolocation_addition.id_offset: 1000000000
         hydrolocation_addition.snap_meters: 1000
     outs:
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_hydrolocations.gpkg
       hash: md5
-      md5: c9c881f9f39696a1a94861e4d5edbf8f
+      md5: ce232649b5fcb8dd27d1277201d13c90
       size: 2347008
+  harmonize_sources:
+    cmd: "docker compose run --rm -v \"$PWD/params.yaml:/params/params.yaml:ro\" hydrofabric
+      ./bash/run-harmonize-sources.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_corrected.gpkg
+      /ngen-workflow/data/water_management/reference_data/usgs_reference/reference_CONUS.gpkg
+      /ngen-workflow/data/water_management 14 /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/harmonized/water_management_additions.csv
+      /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/harmonized/water_management_attributes.gpkg
+      /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/harmonized/usgs_flowpath_attributes.csv
+      /params/params.yaml true\n"
+    deps:
+    - path: ../../ngen-workflow/Python/harmonize_water_management.py
+      hash: md5
+      md5: 832ddf50cbf56dedb89308d3737e7e83
+      size: 12456
+    - path: ../../ngen-workflow/Python/hydrolocation_additions_schema.py
+      hash: md5
+      md5: 7ee5051f4f25773ed43b9b4cca91267b
+      size: 10002
+    - path: ../../ngen-workflow/Python/water_management.py
+      hash: md5
+      md5: 0e25d4985abd9fe65bfb61db701a6c38
+      size: 33655
+    - path: ../../ngen-workflow/bash/run-harmonize-sources.sh
+      hash: md5
+      md5: 19d26e064a8c2c32ba3da30cdfe6a3e8
+      size: 841
+      isexec: true
+    - path: 
+        ../../ngen-workflow/data/water_management/feature_sources/diversions/
+      hash: md5
+      md5: 649b2891cb9b0029b036c179ffa38487.dir
+      size: 91292
+      nfiles: 1
+    - path: 
+        ../../ngen-workflow/data/water_management/feature_sources/reservoirs/
+      hash: md5
+      md5: 43ba23c39517b5c11f1f513faeada9f1.dir
+      size: 1942707
+      nfiles: 2
+    - path: ../../ngen-workflow/data/water_management/feature_sources/wade_data/
+      hash: md5
+      md5: a37072f0b3c8aeed857ebfc8136a8c07.dir
+      size: 384582300
+      nfiles: 12
+    - path: 
+        ../../ngen-workflow/data/water_management/reference_data/usgs_reference/reference_CONUS.gpkg
+      hash: md5
+      md5: a05212ac1368da2f6498d29f4791af35
+      size: 3046084608
+    - path: 
+        ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_corrected.gpkg
+      hash: md5
+      md5: b2c7cb8be3ee921dfe77734335ddd122
+      size: 2338816
+    params:
+      params.yaml:
+        vpuid: '14'
+        water_management.diversion_fallback_min_streamorder: 3
+        water_management.enabled: true
+        water_management.lake_wbareatype: LakePond
+        water_management.lakepond_chain_max_steps: 20
+        water_management.name_prefixes:
+        - 'east '
+        - 'west '
+        - 'north '
+        - 'south '
+        - 'upper '
+        - 'lower '
+        water_management.name_suffixes:
+        - ' river'
+        - ' creek'
+        - ' stream'
+        - ' wash'
+        - ' arroyo'
+        - ' fork'
+        - ' branch'
+        water_management.reservoir_extra_prefixes:
+        - 'middle fork of '
+        - 'middle '
+        - 'offstream '
+        - 'off-stream '
+        water_management.reservoir_extra_suffixes:
+        - ' canal'
+        water_management.reservoir_search_radius_m: 1000
+        water_management.snap_meters: 1000
+        water_management.source_crs: EPSG:4326
+        water_management.usgs_reference_gpkg: 
+          data/water_management/reference_data/usgs_reference/reference_CONUS.gpkg
+        water_management.usgs_reference_layer: reference_flowline
+    outs:
+    - path: 
+        ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/harmonized/usgs_flowpath_attributes.csv
+      hash: md5
+      md5: 13f3bef83337e21b117811bc14deb2c2
+      size: 22133
+    - path: 
+        ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/harmonized/water_management_additions.csv
+      hash: md5
+      md5: babd816ee40b477f1bb2eda3bb617413
+      size: 818
+    - path: 
+        ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/harmonized/water_management_attributes.gpkg
+      hash: md5
+      md5: aca03b3fefa327a11848de2ac3452495
+      size: 397312

@@ -1,6 +1,7 @@
 # Hydrolocation-addition pipeline on a small domain inside one VPU.
 # HA-01 scaffold: same stages and settings as pipelines/water_management_subset up to `reconcile`,
-# without `subset_inputs`/`water_management` (see docs/specs/hydrolocation-addition-spec.md).
+# without `subset_inputs`/`water_management` (see docs/specs/hydrolocation-addition-spec.md), plus
+# `harmonize_sources` (HA-06) and `hydrolocation_addition` (HA-04).
 # Outputs: ngen-workflow/output/hydrolocation_addition/<domain.name>/
 vpuid: "14"          # VPU of the NOAA v2.2 reference inputs
 raster_prefix: "14"  # NHDSnapshot FAC/FDR/DEM folder for this VPU
@@ -11,14 +12,36 @@ domain:
 reference_corrections:
   enabled: false
   topology_csv: data/water_management/corrections/topology.csv
+water_management:
+  # Settings of the `harmonize_sources` stage (HA-06), copied unchanged from the baseline so the
+  # diversions/reservoirs are linked the same way. enabled: false writes a header-only additions
+  # CSV (0 submitted). snap_meters is not used here: it only applies to the baseline's attachment
+  # to the reconciled fabric (hydrolocation_addition.snap_meters links rows without flowpath_id).
+  enabled: true
+  snap_meters: 1000
+  usgs_reference_gpkg: data/water_management/reference_data/usgs_reference/reference_CONUS.gpkg
+  usgs_reference_layer: reference_flowline
+  source_crs: EPSG:4326                  # CRS of the diversion/reservoir source coordinates
+  reservoir_search_radius_m: 1000        # search radius for the reservoir's flowpath
+  lakepond_chain_max_steps: 20           # max downstream steps when following LakePond reaches
+  diversion_fallback_min_streamorder: 3  # nearest-reach fallback for unnamed diversions
+  lake_wbareatype: LakePond              # USGS wbareatype value marking lake/pond reaches
+  name_prefixes: ["east ", "west ", "north ", "south ", "upper ", "lower "]
+  name_suffixes: [" river", " creek", " stream", " wash", " arroyo", " fork", " branch"]
+  reservoir_extra_prefixes: ["middle fork of ", "middle ", "offstream ", "off-stream "]
+  reservoir_extra_suffixes: [" canal"]
 hydrolocation_addition:
-  # Append the points in additions_csv to the reference `hydrolocations` before refactor (HA-04).
+  # Append the harmonize_sources additions CSV (harmonized/water_management_additions.csv, path
+  # set in dvc.yaml) to the reference `hydrolocations` before refactor (HA-04).
   # When disabled, the corrected reference is copied unchanged.
   enabled: true
-  additions_csv: data/hydrolocation_addition/hydrolocation_additions_example.csv  # relative to ngen-workflow
   contributor: CUAHSI          # hl_source for rows that leave it empty
   snap_meters: 1000            # max distance to the nearest flowpath for rows without flowpath_id
   id_offset: 1000000000        # first hl_id/poi_id for additions (spec §3.6)
+  # Rows already in the hydrofabric are skipped (HA-07, spec §3.4 step 5): same hl_reference, same
+  # hl_link with an equivalent hl_type, or same flowpath and hl_class within duplicate_distance_m.
+  duplicate_distance_m: 100
+  equivalent_hl_types: resops=grand,lake=lakeparm  # groups of "="-joined types, comma-separated
 refactor:
   split_flines_meters: 10000
   collapse_flines_meters: 1000

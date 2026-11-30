@@ -122,10 +122,37 @@ first harmonizer, built from the tested functions in `ngen-workflow/Python/water
   `link_diversions` (USGS GNIS name match, stream-order fallback). `hl_type = diversion`,
   `hl_link = WDID`.
 - Reservoirs: ResOps + GRanD (`build_reservoir_points`), linked with `link_reservoirs`
-  (LakePond name match, chain walk, distance fallback). `hl_type`/`hl_link` per HA-07.
+  (LakePond name match, chain walk, distance fallback). `hl_type = resops`, `hl_link = DAM_ID`
+  (the GRanD id; HA-07 skips it when `grand-<DAM_ID>` already exists).
 - USGS attributes (`gnis_id`, `gnis_name`, `wbareatype`) are still joined by COMID from
   `reference_CONUS.gpkg` (`extract_usgs_attributes`); this is valid at the reference level (F1).
 - The chosen reference flowpath goes into `flowpath_id`, the rule into `link_method`.
+
+Implemented in HA-06: `ngen-workflow/Python/harmonize_water_management.py`, wrapper
+`ngen-workflow/bash/run-harmonize-sources.sh`, DVC stage `harmonize_sources` (after
+`reference_corrections`), tests in `tests/scripts/test_harmonize_water_management.py`. Details:
+
+- Settings: the `water_management` section of the pipeline `params.yaml`, copied unchanged from
+  `water_management_subset` and read with `water_management.load_config` (the stage mounts
+  `params.yaml` into the container, as the baseline `water_management` stage does).
+  `water_management.snap_meters` is unused here (it only applies to the baseline's attachment to
+  the reconciled fabric). `enabled: false` writes a header-only additions CSV, empty attribute
+  tables and a `skipped` provenance row.
+- Clipping replaces `subset_inputs`: the sources are clipped in memory to the union of the
+  corrected reference's `divides` (`build_diversion_points`/`build_reservoir_points` with that
+  region), so no clipped copy of `data/water_management` is written and `reference_data/wbd/` is
+  not needed.
+- Additions columns: `latitude`/`longitude` are the source coordinates, `epsg` comes from
+  `water_management.source_crs`, `hl_source` is `WaDE` / `ResOpsUS`, `hl_class` is left to the
+  defaults, `vpuid` is the pipeline VPU, `description` is the WaDE site name / dam name. A point
+  without a linked flowpath gets empty `flowpath_id` and `link_method` (the generic linker then
+  chooses). The table is checked with `hydrolocation_additions_schema.find_problems` before it is
+  written, and repeated `(hl_type, hl_link)` are dropped (first kept) and reported.
+- Outputs under `output/hydrolocation_addition/<domain>/harmonized/`:
+  `water_management_additions.csv` (read by `hydrolocation_addition`),
+  `water_management_attributes.gpkg` (non-spatial tables `diversion_attributes`,
+  `reservoir_attributes` keyed by `hl_reference`, plus `usgs_flowpath_attributes` and
+  `provenance`, for HA-10) and `usgs_flowpath_attributes.csv`.
 
 ### 3.4 Generic indexing (`hydrolocation_addition`)
 
@@ -163,12 +190,16 @@ gpkg with rows appended to `hydrolocations` (same schema as the NOAA layer) and 
 
 Implemented in HA-04: `ngen-workflow/Python/hydrolocation_addition.py` (`add_hydrolocations`; CLI
 for one or more CSVs), wrapper `ngen-workflow/bash/run-hydrolocation-addition.sh`, DVC stage
-`hydrolocation_addition` with params `hydrolocation_addition.{enabled, additions_csv, contributor,
-snap_meters, id_offset}`, tests in `tests/scripts/test_hydrolocation_addition.py`. Output:
+`hydrolocation_addition` with params `hydrolocation_addition.{enabled, contributor, snap_meters,
+id_offset}` (HA-06 removed `additions_csv`: the stage always reads the `harmonize_sources` CSV, whose
+path `dvc.yaml` builds from `domain.name`), tests in `tests/scripts/test_hydrolocation_addition.py`. Output:
 `reference/reference_hydrofabric_hydrolocations.gpkg`, read by `refactor`; `reconcile` keeps
 reading the corrected reference (it uses only `flowpaths` and `network`, which are unchanged).
 Details:
 
+- A header-only CSV (valid columns, no rows) is accepted as 0 submitted (HA-06): the reference
+  is copied, the report is empty. Missing columns are still errors, and the standalone validator
+  CLI still reports `no rows`.
 - `(hl_type, hl_link)` must be unique across all CSVs, not only within one file (checked on the
   derived `hl_reference = <hl_type>-<hl_link>`; the CSV has no `hl_reference` column).
 - Step 3: a supplied `flowpath_id` missing from the (domain) reference is reported as unlinked,
@@ -179,9 +210,28 @@ Details:
   frommeas) * pathmeas / 100`. The point keeps its own location (not snapped), as in NOAA.
 - `hl_uri` is filled for types with a NOAA URI pattern (`nwis`, `lid`, `rfc`, `nid`, `huc12`),
   empty otherwise.
-- Step 5 is not implemented yet (HA-07): the summary and report cover `added` and `unlinked`
-  only (`status`, `reason`, `flowpath_id`, `link_method`, `link_distance_m`, measures, ids,
-  `poi_reused`, `source_file`, `source_row`).
+- Report columns: `source_file`, `source_row`, `status` (`added`, `unlinked`, `duplicate`),
+  `reason`, `duplicate_rule`, `matched_hl_id`, `matched_hl_reference`, `flowpath_id`,
+  `link_method`, `link_distance_m`, measures, ids and `poi_reused`.
+
+Implemented in HA-07 (`find_duplicates`, between linking and `assign_ids`): params
+`hydrolocation_addition.duplicate_distance_m` (default 100) and
+`hydrolocation_addition.equivalent_hl_types` (default `resops=grand,lake=lakeparm`; comma-separated
+groups of `=`-joined types, passed to the script as a string because the container has no PyYAML).
+Details:
+
+- Rules are checked in order and the first match is reported (`duplicate_rule` = `hl_reference`,
+  `mapped id` or `location + class`). Several matches: lowest `hl_id` for rules 1-2, nearest point
+  (then lowest `hl_id`) for rule 3.
+- Rules 1 and 2 also apply to unlinked rows, which are then reported as `duplicate`: a feature
+  that is already present is not a linking problem. Rule 3 needs a flowpath, so it checks linked
+  rows only.
+- Equivalences: ResOps `DAM_ID` is the GRanD id (`resops=grand`, F8); NWS `lake` and `lakeparm`
+  carry the same NHD waterbody COMID (VPU 14: `lake-11965847`/`lakeparm-11965847`). A NID id
+  submitted as `nid` and an NWS id as `reservoir` match by rule 1, so they need no mapping.
+- Matches are checked against the input `hydrolocations` only, not among the submitted rows;
+  rerunning on a previous output skips the rows it added (rule 1).
+- The CLI prints one `already available:` line per skipped row, as it does for unlinked rows.
 
 Tested in HA-05 (`tests/scripts/test_hydrolocation_addition.py`; validation and id rules also in
 the HA-02/HA-03 test files): per-file validation errors reported together, defaults reaching the
@@ -190,7 +240,9 @@ unknown supplied id unlinked, `link_method`); measures at the outlet, upstream e
 off-line and beyond-end points; ids across CSVs and on a rerun over a previous output; `hl_uri`,
 untouched layers, report, summary, CLI, the bash wrapper (enabled, disabled, bad arguments); and
 the example CSV on the Strawberry reference (skipped when that output is missing). Duplicate
-tests come with HA-07, whose task includes tests for each rule.
+tests come with HA-07 (same file): each rule, rule order, nearest match for rule 3, unlinked
+rows matched by id, rerun on a previous output, report layer, summary and CLI, and parsing of
+`equivalent_hl_types`; the Strawberry test checks that `resops-493` is skipped as `grand-493`.
 
 ### 3.5 Validation checks
 
@@ -255,8 +307,8 @@ Status: `todo` · `doing` · `done` · `blocked`. Update this table as work prog
 | HA-04 | Implement `ngen-workflow/Python/hydrolocation_addition.py` + bash wrapper + DVC stage (§3.4). | HA-02, HA-03 | done |
 | HA-05 | Unit tests for validation, linking, measures, ids, duplicates (`tests/`). | HA-04 | done |
 | **Phase 3: water-management harmonizer** | | | |
-| HA-06 | Implement `harmonize_water_management.py` (§3.3) producing additions rows + attribute tables; DVC stage `harmonize_sources` that also clips to the domain (replaces `subset_inputs`). | HA-02 | todo |
-| HA-07 | Duplicate detection against existing hydrolocations (§3.4 steps 5 and 7): matching rules by `hl_reference`, mapped ids (GRanD ↔ `grand`, NID ↔ `nid`, NWS `reservoir`/`lake`) and location + class; the `hl_type` for ResOps reservoirs; the log summary ("x submitted, y already available, z added") and the audit rows in `hydrolocation_additions_report`. Tests cover each rule. | HA-04, HA-06 | todo |
+| HA-06 | Implement `harmonize_water_management.py` (§3.3) producing additions rows + attribute tables; DVC stage `harmonize_sources` that also clips to the domain (replaces `subset_inputs`). | HA-02 | done |
+| HA-07 | Duplicate detection against existing hydrolocations (§3.4 steps 5 and 7): matching rules by `hl_reference`, mapped ids (GRanD ↔ `grand`, NID ↔ `nid`, NWS `reservoir`/`lake`) and location + class; the `hl_type` for ResOps reservoirs; the log summary ("x submitted, y already available, z added") and the audit rows in `hydrolocation_additions_report`. Tests cover each rule. Done before HA-06, tested on synthetic data and the example CSV; rechecked on the HA-06 Strawberry output: both ResOps rows skipped by mapped id (`grand-488`, `grand-493`), no existing `diversion`-class point, nearest existing point of any class 332 m from a new diversion, so `duplicate_distance_m` = 100 stays. | HA-04, HA-06 | done |
 | **Phase 4: POIs drive the network** | | | |
 | HA-08 | New `R/aggregate_pois.Rmd` (copy of `aggregate.Rmd`) passing refactored hydrolocations filtered by `aggregate.poi_classes` as `pois` to `aggregate_to_distribution`, reduced to one `poi_id` per refactored flowpath (§3.6 rule 4: refactor `avoid` first, shadowing fallback). Choose the default class list by running Strawberry with no POIs, dams/reservoirs only, and the official class set (F11), comparing catchment/nexus counts against the baseline. Proposed tiers: carry-only (diversions, bridges), POI (dams/reservoirs, possibly gages/waterbodies/HUC12), split (none by default, HA-14). | HA-04 | todo |
 | HA-09 | Verify `poi_id`/`nex_id` flow through hfngen and `reconcile`; if `reconcile.Rmd` needs changes, use a copy for this pipeline only. | HA-08 | todo |
@@ -291,3 +343,7 @@ Status: `todo` · `doing` · `done` · `blocked`. Update this table as work prog
 | 2026-11-30 | The `hl_id`/`poi_id` offset is a local convention; no upstream id rule exists (F11). `resops` is the official `hl_type` for ResOpsUS dams. |
 | 2026-11-30 | A supplied `flowpath_id` not in the reference makes the row unlinked (skipped and reported); it is not replaced by the nearest flowpath, so a wrong or out-of-domain id never moves a point silently (HA-04). |
 | 2026-11-30 | HA-04 has no duplicate detection; all rules of §3.4 step 5 come with HA-07. Until then the example CSV's `resops-493` is added next to the existing `grand-493`. The stage runs by default (`enabled: true`) on the example CSV until the HA-06 harmonizer output replaces it. |
+| 2026-11-30 | HA-07 was done before HA-06 (tested on synthetic data and the example CSV). Duplicate rules are checked in order (`hl_reference`, mapped id, location + class); id rules also apply to unlinked rows; default equivalences `resops=grand,lake=lakeparm`, `duplicate_distance_m` = 100. ResOps reservoirs use `hl_type = resops`. |
+| 2026-11-30 | HA-06: the `hydrolocation_addition` stage always reads the `harmonize_sources` CSV (path built in `dvc.yaml` from `domain.name`); the `hydrolocation_addition.additions_csv` param is removed. The example CSV stays for docs and standalone runs (it shares WDIDs with the harmonizer output, so both together would fail the cross-file uniqueness check). Community CSVs can later come via a separate optional param (e.g. `extra_additions_csvs`). |
+| 2026-11-30 | HA-06: the pipeline's `water_management` params section is a copy of the baseline's, read with `water_management.load_config`; `enabled: false` gives a header-only additions CSV. |
+| 2026-11-30 | HA-06: the pipeline loader accepts a header-only additions CSV as 0 submitted (a domain without diversions/reservoirs is valid, as a header-only `topology.csv` applies 0 corrections); missing columns are still errors and the standalone validator still reports `no rows`. |

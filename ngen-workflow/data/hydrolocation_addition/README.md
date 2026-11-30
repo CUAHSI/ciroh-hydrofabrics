@@ -49,36 +49,60 @@ POI reuses its `poi_id` (id rules: spec section 3.6).
 
 ## Adding the rows to a reference hydrofabric
 
-The `hydrolocation_addition` stage (`hydrolocation_addition.additions_csv` in the
-[pipeline params](../../../pipelines/hydrolocation_addition/params.yaml)) runs
+The `hydrolocation_addition` stage of the
+[pipeline](../../../pipelines/hydrolocation_addition/README.md) runs
 [`hydrolocation_addition.py`](../../Python/hydrolocation_addition.py) on the corrected
-reference. It can also be run directly, with one or more CSVs (ids follow the order given):
+reference with the CSV written by the `harmonize_sources` stage
+([`harmonize_water_management.py`](../../Python/harmonize_water_management.py), see
+[Water-management sources](#water-management-sources)); the example CSV here is not used by the
+pipeline. It can also be run directly, with one or more CSVs (ids follow the order given):
 
 ```bash
 cd ngen-workflow
 pixi run python Python/hydrolocation_addition.py <reference.gpkg> <out.gpkg> \
   data/hydrolocation_addition/hydrolocation_additions_example.csv \
-  --vpuid 14 --contributor "My Organization" [--snap-meters 1000] [--id-offset 1000000000]
+  --vpuid 14 --contributor "My Organization" [--snap-meters 1000] [--id-offset 1000000000] \
+  [--duplicate-distance-m 100] [--equivalent-hl-types resops=grand,lake=lakeparm]
 ```
 
 - A row with `flowpath_id` keeps it if that flowpath is in the reference; otherwise the row is
   skipped as unlinked. A row without one goes to the nearest flowpath within `--snap-meters`, or
   is skipped as unlinked.
+- A header-only CSV (valid columns, no rows) adds nothing and counts as 0 submitted, so a domain
+  without diversions or reservoirs is a valid result. The validator CLI above still reports
+  `no rows` for such a file.
 - `out.gpkg` is a copy of the reference with the linked rows appended to `hydrolocations` and a
   `hydrolocation_additions_report` table (one row per submitted addition: `status`, `reason`,
   linked flowpath, `link_method`, distance, measures, ids). A summary is printed.
-- Rows already in the hydrofabric are not detected yet (HA-07): the example's `resops-493` is
-  added next to the existing `grand-493`.
+- Rows already in the hydrofabric are skipped (status `duplicate`), checked in this order:
+  same `hl_reference`; same `hl_link` with an equivalent `hl_type` (`--equivalent-hl-types`,
+  e.g. `resops=grand`); same flowpath and `hl_class` within `--duplicate-distance-m` of an
+  existing point (weaker evidence, counted separately). The first two rules also apply to
+  unlinked rows. The report gives the rule (`duplicate_rule`) and the matched `matched_hl_id` /
+  `matched_hl_reference`. The example's `resops-493` is skipped as the existing `grand-493`.
 
 `hl_type` names an id system, so do not reuse an existing NOAA type for ids from another system.
 For example, NOAA `reservoir` holds NWS ids (`reservoir-228`), so ResOpsUS dams use `resops`, the type the official NOAA v2.2 NextGen hydrofabric already uses (e.g. `resops-502`).
 
 ### Water-management sources
 
+The `harmonize_sources` stage turns these sources into additions rows (`diversion-<WDID>`,
+`resops-<DAM_ID>`) clipped to the domain's reference divides and linked with the baseline
+water-management rules (spec section 3.3), plus attribute tables keyed by `hl_reference`. It can
+also be run directly (`--skip` writes a header-only CSV):
+
+```bash
+cd ngen-workflow
+pixi run python Python/harmonize_water_management.py <corrected_reference.gpkg> \
+  data/water_management/reference_data/usgs_reference/reference_CONUS.gpkg data/water_management 14 \
+  additions.csv attributes.gpkg usgs_flowpath_attributes.csv \
+  --params ../pipelines/hydrolocation_addition/params.yaml
+```
+
 - **ResOpsUS** (Reservoir Operations, US): historical daily reservoir operations (storage, inflow,
   release) for large reservoirs in the contiguous US
   ([Steyaert et al., 2022, *Scientific Data* 9, 34](https://doi.org/10.1038/s41597-022-01134-7)).
-  Its `DAM_ID` is the GRanD id, so `resops-<id>` and `grand-<id>` can be the same dam (HA-07).
+  Its `DAM_ID` is the GRanD id, so `resops-<id>` is skipped when `grand-<id>` already exists (`equivalent_hl_types`).
   Used as `ngen-workflow/data/water_management/feature_sources/reservoirs/updated_reservoir_attributes.csv`.
 - **GRanD** (Global Reservoir and Dam database): dam and reservoir attributes (`RIVER`, `CAP_MCM`,
   `DAM_HGT_M`, `AREA_SKM`, `MAIN_USE`) joined to ResOpsUS on `DAM_ID`. NOAA already carries GRanD

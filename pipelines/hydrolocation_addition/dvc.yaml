@@ -6,7 +6,9 @@
 #     `hydrolocation_addition`, and `hydrolocation_attributes`; see
 #     docs/specs/hydrolocation-addition-spec.md);
 #   - HA-04 adds `hydrolocation_addition` after `reference_corrections`, and `refactor` reads its
-#     output instead of the corrected reference.
+#     output instead of the corrected reference;
+#   - HA-06 adds `harmonize_sources` (water-management harmonizer) before `hydrolocation_addition`,
+#     which reads its additions CSV.
 stages:
   prepare:
     cmd: >
@@ -61,9 +63,54 @@ stages:
       - ../../ngen-workflow/${reference_corrections.topology_csv}
     outs:
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
+  harmonize_sources:
+    # HA-06: clip the diversion/reservoir sources to the corrected reference's divides (replaces
+    # subset_inputs), link them with water_management.py, and write the additions CSV read by
+    # hydrolocation_addition plus attribute tables keyed by hl_reference (for HA-10).
+    cmd: >
+      docker compose run --rm -v "$PWD/params.yaml:/params/params.yaml:ro" hydrofabric ./bash/run-harmonize-sources.sh
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
+      /ngen-workflow/${water_management.usgs_reference_gpkg}
+      /ngen-workflow/data/water_management
+      ${vpuid}
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/harmonized/water_management_additions.csv
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/harmonized/water_management_attributes.gpkg
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/harmonized/usgs_flowpath_attributes.csv
+      /params/params.yaml
+      ${water_management.enabled}
+    params:
+      - vpuid
+      - water_management.enabled
+      - water_management.snap_meters
+      - water_management.usgs_reference_gpkg
+      - water_management.usgs_reference_layer
+      - water_management.source_crs
+      - water_management.reservoir_search_radius_m
+      - water_management.lakepond_chain_max_steps
+      - water_management.diversion_fallback_min_streamorder
+      - water_management.lake_wbareatype
+      - water_management.name_prefixes
+      - water_management.name_suffixes
+      - water_management.reservoir_extra_prefixes
+      - water_management.reservoir_extra_suffixes
+    deps:
+      - ../../ngen-workflow/bash/run-harmonize-sources.sh
+      - ../../ngen-workflow/Python/harmonize_water_management.py
+      - ../../ngen-workflow/Python/water_management.py
+      - ../../ngen-workflow/Python/hydrolocation_additions_schema.py
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
+      - ../../ngen-workflow/${water_management.usgs_reference_gpkg}
+      - ../../ngen-workflow/data/water_management/feature_sources/wade_data/
+      - ../../ngen-workflow/data/water_management/feature_sources/diversions/
+      - ../../ngen-workflow/data/water_management/feature_sources/reservoirs/
+    outs:
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/harmonized/water_management_additions.csv
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/harmonized/water_management_attributes.gpkg
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/harmonized/usgs_flowpath_attributes.csv
   hydrolocation_addition:
-    # HA-04: append the additions CSV to the reference `hydrolocations` (linked flowpath, measures,
-    # hl_id/poi_id) and write the `hydrolocation_additions_report` table. Refactor reads this output.
+    # HA-04: append the harmonize_sources additions CSV to the reference `hydrolocations` (linked
+    # flowpath, measures, hl_id/poi_id), skipping rows already in the hydrofabric (HA-07), and write
+    # the `hydrolocation_additions_report` table. Refactor reads this output.
     cmd: >
       docker compose run --rm hydrofabric ./bash/run-hydrolocation-addition.sh
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
@@ -72,21 +119,24 @@ stages:
       "${hydrolocation_addition.contributor}"
       ${hydrolocation_addition.snap_meters}
       ${hydrolocation_addition.id_offset}
+      ${hydrolocation_addition.duplicate_distance_m}
+      "${hydrolocation_addition.equivalent_hl_types}"
       ${hydrolocation_addition.enabled}
-      /ngen-workflow/${hydrolocation_addition.additions_csv}
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/harmonized/water_management_additions.csv
     params:
       - hydrolocation_addition.enabled
-      - hydrolocation_addition.additions_csv
       - hydrolocation_addition.contributor
       - hydrolocation_addition.snap_meters
       - hydrolocation_addition.id_offset
+      - hydrolocation_addition.duplicate_distance_m
+      - hydrolocation_addition.equivalent_hl_types
     deps:
       - ../../ngen-workflow/bash/run-hydrolocation-addition.sh
       - ../../ngen-workflow/Python/hydrolocation_addition.py
       - ../../ngen-workflow/Python/hydrolocation_additions_schema.py
       - ../../ngen-workflow/Python/hydrolocation_ids.py
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_corrected.gpkg
-      - ../../ngen-workflow/${hydrolocation_addition.additions_csv}
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/harmonized/water_management_additions.csv
     outs:
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_hydrolocations.gpkg
   build_fac_vrt:

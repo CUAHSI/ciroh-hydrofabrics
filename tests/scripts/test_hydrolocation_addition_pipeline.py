@@ -1,4 +1,4 @@
-"""Regression tests for the hydrolocation-addition pipeline (pipelines/hydrolocation_addition, HA-01, HA-04)."""
+"""Regression tests for the hydrolocation-addition pipeline (pipelines/hydrolocation_addition, HA-01, HA-04, HA-06)."""
 
 from pathlib import Path
 
@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PIPELINE = ROOT / "pipelines" / "hydrolocation_addition"
 BASELINE = ROOT / "pipelines" / "water_management_subset"
 REMOVED_STAGES = {"subset_inputs", "water_management"}
-NEW_STAGES = {"hydrolocation_addition"}
+NEW_STAGES = {"harmonize_sources", "hydrolocation_addition"}
 # Stages whose input moved from the corrected reference to the hydrolocation_addition output (HA-04).
 CORRECTED = "/reference/reference_hydrofabric_corrected.gpkg"
 WITH_ADDITIONS = "/reference/reference_hydrofabric_hydrolocations.gpkg"
@@ -23,9 +23,9 @@ def test_params_match_baseline_settings():
     """Shared settings must equal the water_management_subset baseline so outputs are comparable."""
     params = load(PIPELINE / "params.yaml")
     baseline = load(BASELINE / "params.yaml")
-    for key in ("vpuid", "raster_prefix", "domain", "reference_corrections", "refactor", "aggregate"):
+    for key in ("vpuid", "raster_prefix", "domain", "reference_corrections", "refactor", "aggregate",
+                "water_management"):
         assert params[key] == baseline[key], key
-    assert "water_management" not in params
 
 
 def test_stages_are_baseline_copies_with_redirected_outputs():
@@ -61,5 +61,30 @@ def test_hydrolocation_addition_params_are_declared():
     params = load(PIPELINE / "params.yaml")["hydrolocation_addition"]
     stage = load(PIPELINE / "dvc.yaml")["stages"]["hydrolocation_addition"]
     assert set(stage["params"]) == {f"hydrolocation_addition.{key}" for key in params}
-    assert (ROOT / "ngen-workflow" / params["additions_csv"]).exists()
+    assert "additions_csv" not in params  # the stage always reads the harmonize_sources CSV (HA-06)
     assert 0 < params["id_offset"] <= 2**31 - 1
+
+
+def test_harmonize_sources_feeds_hydrolocation_addition():
+    """hydrolocation_addition reads the harmonizer's additions CSV, which runs on the corrected
+    reference with the baseline water_management settings (HA-06)."""
+    stages = load(PIPELINE / "dvc.yaml")["stages"]
+    harmonize, addition = stages["harmonize_sources"], stages["hydrolocation_addition"]
+    additions = [path for path in harmonize["outs"] if path.endswith("/harmonized/water_management_additions.csv")]
+    assert len(additions) == 1
+    assert additions[0] in addition["deps"]
+    assert addition["cmd"].rstrip().endswith(additions[0].replace("../../ngen-workflow", "/ngen-workflow"))
+
+    corrected = stages["reference_corrections"]["outs"][0]
+    assert corrected in harmonize["deps"]
+    for path in harmonize["outs"]:
+        assert path.replace("../../ngen-workflow", "/ngen-workflow") in harmonize["cmd"]
+    assert "/params/params.yaml" in harmonize["cmd"]
+    # Same tracked settings as the baseline water_management stage, plus the VPU.
+    baseline = load(BASELINE / "dvc.yaml")["stages"]["water_management"]
+    assert set(harmonize["params"]) == set(baseline["params"]) | {"vpuid"}
+    for script in ("harmonize_water_management.py", "water_management.py", "hydrolocation_additions_schema.py"):
+        assert f"../../ngen-workflow/Python/{script}" in harmonize["deps"]
+    for path in harmonize["deps"]:
+        if "${" not in path:
+            assert (PIPELINE / path).exists(), path
