@@ -2,7 +2,7 @@
 
 **Branch:** `hydrolocation-addition` (from `water-management-feature-addition`)
 **Pipeline:** `pipelines/hydrolocation_addition/` (new; existing pipelines are not changed)
-**Status:** planning
+**Status:** in progress (Phase 0 done)
 **Last updated:** 2026-11-29
 
 ## 1. Goal
@@ -165,7 +165,7 @@ Status: `todo` · `doing` · `done` · `blocked`. Update this table as work prog
 | ID | Task | Depends on | Status |
 |---|---|---|---|
 | **Phase 0: scaffold** | | | |
-| HA-01 | Create `pipelines/hydrolocation_addition/` (`dvc.yaml`, `params.yaml`, `README.md`) as a copy of `water_management_subset` with outputs under `output/hydrolocation_addition/<domain>/` and without `subset_inputs`/`water_management`. Run it and confirm outputs up to `reconcile` match the baseline. | – | todo |
+| HA-01 | Create `pipelines/hydrolocation_addition/` (`dvc.yaml`, `params.yaml`, `README.md`) as a copy of `water_management_subset` with outputs under `output/hydrolocation_addition/<domain>/` and without `subset_inputs`/`water_management`. Run it and confirm outputs up to `reconcile` match the baseline. | – | done |
 | **Phase 1: contribution format** | | | |
 | HA-02 | Define the `hydrolocation_additions.csv` schema (§3.2): Python validator, example CSV under `ngen-workflow/data/hydrolocation_addition/`, and a short doc of the mapping to the community template. | HA-01 | todo |
 | HA-03 | Define id rules: `hl_id`/`poi_id` allocation that cannot collide with upstream ids (e.g. offset param), `poi_id` reuse for co-located points, and one `poi_id` per flowpath for aggregation. | HA-02 | todo |

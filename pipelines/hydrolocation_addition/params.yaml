@@ -1,0 +1,22 @@
+# Hydrolocation-addition pipeline on a small domain inside one VPU.
+# HA-01 scaffold: same stages and settings as pipelines/water_management_subset up to `reconcile`,
+# without `subset_inputs`/`water_management` (see docs/specs/hydrolocation-addition-spec.md).
+# Outputs: ngen-workflow/output/hydrolocation_addition/<domain.name>/
+vpuid: "14"          # VPU of the NOAA v2.2 reference inputs
+raster_prefix: "14"  # NHDSnapshot FAC/FDR/DEM folder for this VPU
+domain:
+  name: strawberry_14060004
+  boundary: data/water_management/domains/strawberry_14060004/strawberry_14060004.shp  # relative to ngen-workflow
+  outlet_id: ""      # empty: keep the polygon's largest outlet; or a flowpath id such as 11982495
+reference_corrections:
+  enabled: false
+  topology_csv: data/water_management/corrections/topology.csv
+refactor:
+  split_flines_meters: 10000
+  collapse_flines_meters: 1000
+  collapse_flines_main_meters: 1000
+  simplify_tolerance_meters: 400
+aggregate:
+  ideal_size_sqkm: 5
+  min_length_km: 0.5
+  min_area_sqkm: 1
