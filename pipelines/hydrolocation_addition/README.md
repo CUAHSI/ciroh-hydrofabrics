@@ -13,14 +13,15 @@ It leaves [pipelines/water_management_subset](../water_management_subset/dvc.yam
 and the other pipelines unchanged. The default domain is the Strawberry HUC8
 (14060004) in VPU 14.
 
-## Status: HA-01 scaffold + HA-06 `harmonize_sources` + HA-04 `hydrolocation_addition` + HA-08 POI-aware `refactor`/`aggregate` + HA-09 POI outlet nexus in `reconcile` + HA-10 `hydrolocation_attributes`
+## Status: HA-01 scaffold + HA-06 `harmonize_sources` + HA-04 `hydrolocation_addition` + HA-08 POI-aware `refactor`/`aggregate` + HA-09 POI outlet nexus in `reconcile` + HA-10 `hydrolocation_attributes` + HA-11 `validate`
 
 The pipeline is a copy of
 [pipelines/water_management_subset](../water_management_subset/README.md) up
 to `reconcile`, plus the `harmonize_sources` (HA-06) and `hydrolocation_addition`
 (HA-04) stages between `reference_corrections` and `refactor`, and POI-aware
 copies of `refactor` and `aggregate` (HA-08) and `reconcile` (HA-09), and the
-`hydrolocation_attributes` stage after `reconcile` (HA-10).
+`hydrolocation_attributes` stage after `reconcile` (HA-10), and a final
+`validate` stage (HA-11).
 
 | Change from `water_management_subset` | Why |
 |---|---|
@@ -32,6 +33,7 @@ copies of `refactor` and `aggregate` (HA-08) and `reconcile` (HA-09), and the
 | `refactor` runs [`refactor_pois.r`](../../ngen-workflow/R/refactor_pois.r) and `aggregate` runs [`aggregate_pois.Rmd`](../../ngen-workflow/R/aggregate_pois.Rmd), both driven by the new `aggregate.poi_classes` parameter; `aggregate` also writes `aggregate/poi_report.csv`. | Hydrolocations of the POI classes get an own flowpath outlet and nexus (spec F5, §3.6 rule 4). The shared `refactor.r` and `aggregate.Rmd` are unchanged. |
 | `reconcile` runs [`reconcile_pois.Rmd`](../../ngen-workflow/R/reconcile_pois.Rmd) and also writes `ngen/nexus_poi_conflicts.csv`. | A POI's `nex_id` is its flowpath's outlet nexus (`toid`), not the nexus draining into it (HA-09). The shared `reconcile.Rmd` is unchanged. |
 | `reconcile` writes `ngen/ngen_hydrofabric_reconciled_base.gpkg`; the new `hydrolocation_attributes` stage writes the final `ngen/ngen_hydrofabric_reconciled.gpkg`. | `ngen_hydrofabric_reconciled.gpkg` stays the last file of the pipeline, now with the source attribute tables (HA-10). |
+| New `validate` stage writes `validate/validation_report.csv`. | Checks spec §3.5 on the final outputs and fails the stage on hard errors (HA-11). |
 
 All other stages, scripts, and settings are identical; a regression test
 ([test_hydrolocation_addition_pipeline.py](../../tests/scripts/test_hydrolocation_addition_pipeline.py))
@@ -52,9 +54,14 @@ flowchart TD
     REC --> HAT[hydrolocation_attributes]
     HS --> HAT
     HA --> HAT
+    HAT --> VAL[validate]
+    HA --> VAL
+    R --> VAL
+    A --> VAL
+    REC --> VAL
 ```
 
-Planned stage flow (spec §3.1): `reference_corrections` → `harmonize_sources`
+Stage flow (spec §3.1): `reference_corrections` → `harmonize_sources`
 → `hydrolocation_addition` → `refactor` → `aggregate` (POI-aware) → `hfngen`
 → `minimal_attributes` → `vaa` → `reconcile` → `hydrolocation_attributes` →
 `validate`.
@@ -251,6 +258,30 @@ stays in `harmonized/water_management_attributes.gpkg`. The tables are
 written even when empty (`water_management.enabled: false`), so the layer set
 does not depend on the settings.
 
+## Validate
+
+`validate`
+([`run-validate-hydrolocations.sh`](../../ngen-workflow/bash/run-validate-hydrolocations.sh)
+→ [`validate_hydrolocations.py`](../../ngen-workflow/Python/validate_hydrolocations.py))
+runs the spec §3.5 checks on existing outputs, joined by `hl_reference`, and
+writes `validate/validation_report.csv` (`check`, `status`, `item`, `detail`;
+one summary row per check plus one row per listed item). The stage exits
+non-zero when any row has status `fail`. The report is still written, but DVC
+does not accept the stage.
+
+| Check | Fails when | Also lists (`info`) |
+|---|---|---|
+| `added_in_refactored`, `added_in_final` | An `added` row of `hydrolocation_additions_report` is missing from the refactored reference or the final `hydrolocations` (`skip` without a report). | – |
+| `poi_nexus` | A hydrolocation whose class (`hydrolocation_classes`) is in `aggregate.poi_classes` has no `nex_id`, or one that is not `flowpaths.toid` of its `id` or not in `nexus`; also any other hydrolocation whose `nex_id` is not its flowpath's outlet. | `poi_shadowed`: POIs `shadowed` in `aggregate/poi_report.csv`; `shared_nexus`: rows of `ngen/nexus_poi_conflicts.csv`. |
+| `no_lost_hydrolocations` | A reference `hydrolocations` row on a reference flowpath is missing from the final `hydrolocations`. | `outside_domain`: rows on other flowpaths. |
+| `counts` | Never (informational). `warn` if catchment/nexus counts differ from the baseline while `aggregate.poi_classes` is `""`. | Catchments (`divides`) and nexuses against `validate.baseline_gpkg` (`skip` if `""` or missing). |
+
+`validate.baseline_gpkg` in [params.yaml](params.yaml) is the
+`water_management_subset` output for the same domain, relative to
+`ngen-workflow/`. It is a param, not a DVC dep, because it is another
+pipeline's output and only feeds the informational counts. Change it with
+`domain.name`.
+
 ## Domain
 
 Set in [params.yaml](params.yaml), with the same meaning as in the
@@ -353,3 +384,12 @@ As of 2026-11-30, with HA-10 and the committed defaults, `reconcile` →
 `reservoir_attributes` rows (`resops-488`, `resops-493`) link to `grand-488`
 and `grand-493`, and all 88 hydrolocations have a class (watershed 38, gage
 16, bridge 13, waterbody 8, dam 6, diversion 5, reservoir 2).
+
+As of 2026-11-30, with HA-11, `validate` ran under DVC with the committed
+defaults: 5/5 added hydrolocations in the refactored and final
+`hydrolocations`, 0 POI-class hydrolocations, 88/88 reference hydrolocations
+kept, and 706 catchments / 276 nexuses, equal to the baseline. With the
+water-management setting (scratch outputs of HA-08/HA-09 plus
+`hydrolocation_attributes`), all checks pass: 32/32 POI-class hydrolocations
+on their flowpath's outlet nexus, 0 shadowed, 1 shared nexus (`nex-1`), 88/88
+kept, and 719 / 289 (baseline 706 / 276, +13 each).

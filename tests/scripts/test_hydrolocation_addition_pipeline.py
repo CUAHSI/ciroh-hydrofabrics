@@ -1,4 +1,4 @@
-"""Regression tests for the hydrolocation-addition pipeline (pipelines/hydrolocation_addition, HA-01, HA-04, HA-06, HA-08, HA-09, HA-10)."""
+"""Regression tests for the hydrolocation-addition pipeline (pipelines/hydrolocation_addition, HA-01, HA-04, HA-06, HA-08, HA-09, HA-10, HA-11)."""
 
 from pathlib import Path
 
@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PIPELINE = ROOT / "pipelines" / "hydrolocation_addition"
 BASELINE = ROOT / "pipelines" / "water_management_subset"
 REMOVED_STAGES = {"subset_inputs", "water_management"}
-NEW_STAGES = {"harmonize_sources", "hydrolocation_addition", "hydrolocation_attributes"}
+NEW_STAGES = {"harmonize_sources", "hydrolocation_addition", "hydrolocation_attributes", "validate"}
 # Stages whose input moved from the corrected reference to the hydrolocation_addition output (HA-04).
 CORRECTED = "/reference/reference_hydrofabric_corrected.gpkg"
 WITH_ADDITIONS = "/reference/reference_hydrofabric_hydrolocations.gpkg"
@@ -188,3 +188,33 @@ def test_hydrolocation_attributes_writes_the_final_gpkg():
         assert (ROOT / "ngen-workflow" / path).exists(), path
     wrapper = (ROOT / "ngen-workflow" / "bash/run-hydrolocation-attributes.sh").read_text()
     assert "Python/hydrolocation_attributes.py" in wrapper and "pipefail" not in wrapper
+
+
+def test_validate_reads_the_final_outputs_and_reports():
+    """validate (HA-11) checks the final gpkg against the reference with additions, the refactored
+    reference and the POI reports, with the same poi_classes as refactor/aggregate; the baseline
+    gpkg is a param only (another pipeline's output, informational counts)."""
+    stages = load(PIPELINE / "dvc.yaml")["stages"]
+    params = load(PIPELINE / "params.yaml")
+    stage = stages["validate"]
+    final = stages["hydrolocation_attributes"]["outs"]
+    reports = [path for name in ("aggregate", "reconcile") for path in stages[name]["outs"]
+               if path.endswith(".csv")]
+    inputs = [REFERENCE_WITH_ADDITIONS, *stages["refactor"]["outs"], *final, *reports]
+    assert len(inputs) == 5
+    for path in inputs:
+        assert path in stage["deps"], path
+        assert path.replace("../../ngen-workflow", "/ngen-workflow") in stage["cmd"], path
+    assert stage["outs"] == ["../../ngen-workflow/output/hydrolocation_addition/${domain.name}/validate/validation_report.csv"]
+    assert stage["outs"][0].replace("../../ngen-workflow", "/ngen-workflow") in stage["cmd"]
+    assert set(stage["params"]) == {"aggregate.poi_classes", "validate.baseline_gpkg"}
+    assert '"${aggregate.poi_classes}"' in stage["cmd"] and '--baseline "${validate.baseline_gpkg}"' in stage["cmd"]
+    assert not any("water_management_subset" in path for path in stage["deps"])
+    # the committed baseline is the water_management_subset output for the same domain
+    baseline = load(BASELINE / "dvc.yaml")["stages"]["reconcile"]["outs"][0]
+    assert baseline.replace("${domain.name}", params["domain"]["name"]).endswith(params["validate"]["baseline_gpkg"])
+    for path in ("bash/run-validate-hydrolocations.sh", "Python/validate_hydrolocations.py"):
+        assert f"../../ngen-workflow/{path}" in stage["deps"], path
+        assert (ROOT / "ngen-workflow" / path).exists(), path
+    wrapper = (ROOT / "ngen-workflow" / "bash/run-validate-hydrolocations.sh").read_text()
+    assert "Python/validate_hydrolocations.py" in wrapper and "pipefail" not in wrapper
