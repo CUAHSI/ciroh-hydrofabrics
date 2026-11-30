@@ -59,7 +59,7 @@ aggregate:
   # Water-management use case: "dam,reservoir,gage,waterbody". Strawberry counts per choice are
   # in the pipeline README.
   poi_classes: ""
-validate:
+hydrolocation_checks:
   # HA-11: baseline NextGen gpkg (relative to ngen-workflow) for the informational catchment/nexus
   # counts; "" or a missing file skips the comparison. With poi_classes "" the counts must match.
   baseline_gpkg: output/water_management_subset/strawberry_14060004/ngen/ngen_hydrofabric_reconciled.gpkg

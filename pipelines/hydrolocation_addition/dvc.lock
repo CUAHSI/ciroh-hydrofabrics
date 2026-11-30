@@ -575,25 +575,24 @@ stages:
       hash: md5
       md5: 481265057444f8b930daf6bc9585dfa1
       size: 4550656
-  validate:
-    cmd: "docker compose run --rm hydrofabric ./bash/run-validate-hydrolocations.sh
-      /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_hydrolocations.gpkg
+  hydrolocation_checks:
+    cmd: "docker compose run --rm hydrofabric ./bash/run-check-hydrolocations.sh /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_hydrolocations.gpkg
       /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/reference/reference_hydrofabric_refactored.gpkg
       /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/ngen_hydrofabric_reconciled.gpkg
       /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/aggregate/poi_report.csv
       /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/ngen/nexus_poi_conflicts.csv
-      /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/validate/validation_report.csv
+      /ngen-workflow/output/hydrolocation_addition/strawberry_14060004/checks/hydrolocation_checks.csv
       \"\" --baseline \"output/water_management_subset/strawberry_14060004/ngen/ngen_hydrofabric_reconciled.gpkg\"\
       \n"
     deps:
-    - path: ../../ngen-workflow/Python/validate_hydrolocations.py
+    - path: ../../ngen-workflow/Python/check_hydrolocations.py
       hash: md5
-      md5: 19cd18c3abe8b93206c8752addb84b9c
-      size: 10977
-    - path: ../../ngen-workflow/bash/run-validate-hydrolocations.sh
+      md5: c0be14c5ccf73afd5f144120d59363ca
+      size: 11008
+    - path: ../../ngen-workflow/bash/run-check-hydrolocations.sh
       hash: md5
-      md5: 44a029809e9d48490b0dcb63a85e094c
-      size: 553
+      md5: a56daa71ab67a09eaa95b10e24e210d4
+      size: 557
       isexec: true
     - path: 
         ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/aggregate/poi_report.csv
@@ -623,11 +622,11 @@ stages:
     params:
       params.yaml:
         aggregate.poi_classes: ''
-        validate.baseline_gpkg: 
+        hydrolocation_checks.baseline_gpkg: 
           output/water_management_subset/strawberry_14060004/ngen/ngen_hydrofabric_reconciled.gpkg
     outs:
     - path: 
-        ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/validate/validation_report.csv
+        ../../ngen-workflow/output/hydrolocation_addition/strawberry_14060004/checks/hydrolocation_checks.csv
       hash: md5
       md5: e7524ec3f2061fd3f914e1c8cd1e80bc
       size: 459

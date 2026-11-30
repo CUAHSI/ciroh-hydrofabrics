@@ -2,18 +2,25 @@
 
 ## Purpose
 
-This pipeline adds user-supplied points of interest (reservoirs, diversions,
-gages, ...) to the NOAA reference hydrofabric as `hydrolocations` *before*
-`refactor`, so they flow through refactor → aggregate → hfngen → reconcile and
-can become nexus locations in the ngen hydrofabric. The design and task list
-are in
+This pipeline is a Hydrolocation Addition (see [GLOSSARY.md](../../GLOSSARY.md)):
+it adds user-supplied hydrolocations (reservoirs, diversions, gages, ...) to
+the NOAA reference hydrofabric's `hydrolocations` *before* `refactor`, so they
+flow through refactor → aggregate → hfngen → reconcile and can become nexus
+locations in the ngen hydrofabric. The design and task list are in
 [docs/specs/hydrolocation-addition-spec.md](../../docs/specs/hydrolocation-addition-spec.md).
+The notebook
+[water_management_as_hydrolocations.ipynb](../../notebooks/hydrolocation_addition/water_management_as_hydrolocations.ipynb)
+walks through the outputs. The earlier approach, which attaches
+water-management features after `reconcile`
+([pipelines/water_management_subset](../water_management_subset/README.md)),
+is explored in
+[water_management_as_final_stage.ipynb](../../notebooks/exploration/water_management_as_final_stage.ipynb).
 
 It leaves [pipelines/water_management_subset](../water_management_subset/dvc.yaml)
 and the other pipelines unchanged. The default domain is the Strawberry HUC8
 (14060004) in VPU 14.
 
-## Status: HA-01 scaffold + HA-06 `harmonize_sources` + HA-04 `hydrolocation_addition` + HA-08 POI-aware `refactor`/`aggregate` + HA-09 POI outlet nexus in `reconcile` + HA-10 `hydrolocation_attributes` + HA-11 `validate`
+## Status: HA-01 scaffold + HA-06 `harmonize_sources` + HA-04 `hydrolocation_addition` + HA-08 POI-aware `refactor`/`aggregate` + HA-09 POI outlet nexus in `reconcile` + HA-10 `hydrolocation_attributes` + HA-11 `hydrolocation_checks`
 
 The pipeline is a copy of
 [pipelines/water_management_subset](../water_management_subset/README.md) up
@@ -21,7 +28,7 @@ to `reconcile`, plus the `harmonize_sources` (HA-06) and `hydrolocation_addition
 (HA-04) stages between `reference_corrections` and `refactor`, and POI-aware
 copies of `refactor` and `aggregate` (HA-08) and `reconcile` (HA-09), and the
 `hydrolocation_attributes` stage after `reconcile` (HA-10), and a final
-`validate` stage (HA-11).
+`hydrolocation_checks` stage (HA-11).
 
 | Change from `water_management_subset` | Why |
 |---|---|
@@ -33,7 +40,7 @@ copies of `refactor` and `aggregate` (HA-08) and `reconcile` (HA-09), and the
 | `refactor` runs [`refactor_pois.r`](../../ngen-workflow/R/refactor_pois.r) and `aggregate` runs [`aggregate_pois.Rmd`](../../ngen-workflow/R/aggregate_pois.Rmd), both driven by the new `aggregate.poi_classes` parameter; `aggregate` also writes `aggregate/poi_report.csv`. | Hydrolocations of the POI classes get an own flowpath outlet and nexus (spec F5, §3.6 rule 4). The shared `refactor.r` and `aggregate.Rmd` are unchanged. |
 | `reconcile` runs [`reconcile_pois.Rmd`](../../ngen-workflow/R/reconcile_pois.Rmd) and also writes `ngen/nexus_poi_conflicts.csv`. | A POI's `nex_id` is its flowpath's outlet nexus (`toid`), not the nexus draining into it (HA-09). The shared `reconcile.Rmd` is unchanged. |
 | `reconcile` writes `ngen/ngen_hydrofabric_reconciled_base.gpkg`; the new `hydrolocation_attributes` stage writes the final `ngen/ngen_hydrofabric_reconciled.gpkg`. | `ngen_hydrofabric_reconciled.gpkg` stays the last file of the pipeline, now with the source attribute tables (HA-10). |
-| New `validate` stage writes `validate/validation_report.csv`. | Checks spec §3.5 on the final outputs and fails the stage on hard errors (HA-11). |
+| New `hydrolocation_checks` stage writes `checks/hydrolocation_checks.csv`. | Checks spec §3.5 on the final outputs and fails the stage on hard errors (HA-11). |
 
 All other stages, scripts, and settings are identical; a regression test
 ([test_hydrolocation_addition_pipeline.py](../../tests/scripts/test_hydrolocation_addition_pipeline.py))
@@ -54,7 +61,7 @@ flowchart TD
     REC --> HAT[hydrolocation_attributes]
     HS --> HAT
     HA --> HAT
-    HAT --> VAL[validate]
+    HAT --> VAL[hydrolocation_checks]
     HA --> VAL
     R --> VAL
     A --> VAL
@@ -64,7 +71,7 @@ flowchart TD
 Stage flow (spec §3.1): `reference_corrections` → `harmonize_sources`
 → `hydrolocation_addition` → `refactor` → `aggregate` (POI-aware) → `hfngen`
 → `minimal_attributes` → `vaa` → `reconcile` → `hydrolocation_attributes` →
-`validate`.
+`hydrolocation_checks`.
 
 ## Harmonize sources
 
@@ -142,11 +149,19 @@ with additions that should not change the network, gets the existing
 workflow's result. Set the classes for a use case that needs nexuses at its
 points; the water-management use case uses `"dam,reservoir,gage,waterbody"`.
 
-Only hydrolocations whose `hl_class` is in `aggregate.poi_classes` are POIs:
-they get an own flowpath outlet and nexus. All others (for the
-water-management setting: diversions, bridges, and HUC12 outlets) are carried
-to the final `hydrolocations` layer without an own nexus; none is dropped
-(spec decision log).
+Every hydrolocation belongs to a POI: the position on the network it is
+rolled up into, with one `poi_id` for co-located hydrolocations (see
+[GLOSSARY.md](../../GLOSSARY.md)). `aggregate.poi_classes` selects the `hl_class`
+values whose POIs become a flowpath outlet with an own nexus. The NOAA OWP
+[POI contract](https://noaa-owp.github.io/hydrofabric/articles/poi-contract.html)
+makes every POI an outlet; this pipeline does it only for the selected
+classes. In this section and in `poi_report.csv`, "POI" means such a selected
+POI, and "POI-class hydrolocation" a hydrolocation of a selected class. All
+other hydrolocations (for the water-management setting: diversions, bridges,
+and HUC12 outlets) are carried to the final `hydrolocations` layer without an
+own nexus. None is dropped (spec decision log). A carried hydrolocation that
+shares its `poi_id` with a POI-class one gets that POI's `nex_id` (on
+Strawberry with the water-management setting, 2 of the 5 added diversions).
 
 1. `refactor` ([`run-refactor-pois.sh`](../../ngen-workflow/bash/run-refactor-pois.sh)
    → [`refactor_pois.r`](../../ngen-workflow/R/refactor_pois.r)) passes the
@@ -169,7 +184,7 @@ to the final `hydrolocations` layer without an own nexus; none is dropped
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `aggregate.poi_classes` | `""` (no POIs; baseline network) | Comma-separated `hl_class` values that are POIs, e.g. `"dam,reservoir,gage,waterbody"` for water management. |
+| `aggregate.poi_classes` | `""` (no POIs; baseline network) | Comma-separated `hl_class` values whose POIs get an own flowpath outlet and nexus, e.g. `"dam,reservoir,gage,waterbody"` for water management. |
 
 Strawberry, refactor → hfngen, by `poi_classes` (2026-11-30; baseline 706
 catchments, 276 nexuses):
@@ -258,13 +273,13 @@ stays in `harmonized/water_management_attributes.gpkg`. The tables are
 written even when empty (`water_management.enabled: false`), so the layer set
 does not depend on the settings.
 
-## Validate
+## Hydrolocation checks
 
-`validate`
-([`run-validate-hydrolocations.sh`](../../ngen-workflow/bash/run-validate-hydrolocations.sh)
-→ [`validate_hydrolocations.py`](../../ngen-workflow/Python/validate_hydrolocations.py))
+`hydrolocation_checks`
+([`run-check-hydrolocations.sh`](../../ngen-workflow/bash/run-check-hydrolocations.sh)
+→ [`check_hydrolocations.py`](../../ngen-workflow/Python/check_hydrolocations.py))
 runs the spec §3.5 checks on existing outputs, joined by `hl_reference`, and
-writes `validate/validation_report.csv` (`check`, `status`, `item`, `detail`;
+writes `checks/hydrolocation_checks.csv` (`check`, `status`, `item`, `detail`;
 one summary row per check plus one row per listed item). The stage exits
 non-zero when any row has status `fail`. The report is still written, but DVC
 does not accept the stage.
@@ -274,9 +289,9 @@ does not accept the stage.
 | `added_in_refactored`, `added_in_final` | An `added` row of `hydrolocation_additions_report` is missing from the refactored reference or the final `hydrolocations` (`skip` without a report). | – |
 | `poi_nexus` | A hydrolocation whose class (`hydrolocation_classes`) is in `aggregate.poi_classes` has no `nex_id`, or one that is not `flowpaths.toid` of its `id` or not in `nexus`; also any other hydrolocation whose `nex_id` is not its flowpath's outlet. | `poi_shadowed`: POIs `shadowed` in `aggregate/poi_report.csv`; `shared_nexus`: rows of `ngen/nexus_poi_conflicts.csv`. |
 | `no_lost_hydrolocations` | A reference `hydrolocations` row on a reference flowpath is missing from the final `hydrolocations`. | `outside_domain`: rows on other flowpaths. |
-| `counts` | Never (informational). `warn` if catchment/nexus counts differ from the baseline while `aggregate.poi_classes` is `""`. | Catchments (`divides`) and nexuses against `validate.baseline_gpkg` (`skip` if `""` or missing). |
+| `counts` | Never (informational). `warn` if catchment/nexus counts differ from the baseline while `aggregate.poi_classes` is `""`. | Catchments (`divides`) and nexuses against `hydrolocation_checks.baseline_gpkg` (`skip` if `""` or missing). |
 
-`validate.baseline_gpkg` in [params.yaml](params.yaml) is the
+`hydrolocation_checks.baseline_gpkg` in [params.yaml](params.yaml) is the
 `water_management_subset` output for the same domain, relative to
 `ngen-workflow/`. It is a param, not a DVC dep, because it is another
 pipeline's output and only feeds the informational counts. Change it with
@@ -385,7 +400,7 @@ As of 2026-11-30, with HA-10 and the committed defaults, `reconcile` →
 and `grand-493`, and all 88 hydrolocations have a class (watershed 38, gage
 16, bridge 13, waterbody 8, dam 6, diversion 5, reservoir 2).
 
-As of 2026-11-30, with HA-11, `validate` ran under DVC with the committed
+As of 2026-11-30, with HA-11, `hydrolocation_checks` ran under DVC with the committed
 defaults: 5/5 added hydrolocations in the refactored and final
 `hydrolocations`, 0 POI-class hydrolocations, 88/88 reference hydrolocations
 kept, and 706 catchments / 276 nexuses, equal to the baseline. With the

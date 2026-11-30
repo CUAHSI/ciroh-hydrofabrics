@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the hydrolocation-addition pipeline outputs (HA-11, spec 3.5).
+"""Hydrolocation checks on the hydrolocation-addition pipeline outputs (HA-11, spec 3.5).
 
 Checks, all on existing stage outputs, joined by `hl_reference`:
 
@@ -21,7 +21,7 @@ Writes one CSV row per check summary and per listed item (`check`, `status`, `it
 any row fails (the report is still written), so DVC does not accept an invalid output.
 
 Usage:
-    python validate_hydrolocations.py <reference_gpkg> <refactored_gpkg> <final_gpkg> <poi_report_csv>
+    python check_hydrolocations.py <reference_gpkg> <refactored_gpkg> <final_gpkg> <poi_report_csv>
         <conflicts_csv> <out_csv> <poi_classes> [--baseline <gpkg>]
 """
 
@@ -163,7 +163,7 @@ def check_counts(final_gpkg: Path, baseline: Path | None, poi_classes: set[str])
     return rows
 
 
-def validate(reference_gpkg: Path, refactored_gpkg: Path, final_gpkg: Path, poi_report_csv: Path,
+def run_checks(reference_gpkg: Path, refactored_gpkg: Path, final_gpkg: Path, poi_report_csv: Path,
              conflicts_csv: Path, poi_classes: set[str], baseline: Path | None) -> pd.DataFrame:
     final_hl = read_table(final_gpkg, "hydrolocations")
     final_refs = set(final_hl[KEY].astype(str))
@@ -184,12 +184,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("final_gpkg", type=Path, help="final ngen_hydrofabric_reconciled.gpkg")
     parser.add_argument("poi_report_csv", type=Path, help="aggregate/poi_report.csv")
     parser.add_argument("conflicts_csv", type=Path, help="ngen/nexus_poi_conflicts.csv")
-    parser.add_argument("out_csv", type=Path, help="output: validation report")
+    parser.add_argument("out_csv", type=Path, help="output: check report")
     parser.add_argument("poi_classes", help='aggregate.poi_classes, comma-separated ("" = no POIs)')
     parser.add_argument("--baseline", default="", help="baseline ngen gpkg for counts (optional)")
     args = parser.parse_args(argv)
 
-    report = validate(args.reference_gpkg, args.refactored_gpkg, args.final_gpkg, args.poi_report_csv,
+    report = run_checks(args.reference_gpkg, args.refactored_gpkg, args.final_gpkg, args.poi_report_csv,
                       args.conflicts_csv, parse_classes(args.poi_classes),
                       Path(args.baseline) if args.baseline.strip() else None)
     args.out_csv.parent.mkdir(parents=True, exist_ok=True)
@@ -202,9 +202,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  [{rec.status}] {rec.check}{item}: {rec.detail}")
     failed = int((report["status"] == "fail").sum())
     if failed:
-        print(f"Validation failed: {failed:,} failing rows (see {args.out_csv})", file=sys.stderr)
+        print(f"Hydrolocation checks failed: {failed:,} failing rows (see {args.out_csv})", file=sys.stderr)
         return 1
-    print("Validation passed")
+    print("Hydrolocation checks passed")
     return 0
 
 

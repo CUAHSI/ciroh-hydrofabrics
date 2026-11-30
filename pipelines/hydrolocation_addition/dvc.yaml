@@ -15,7 +15,7 @@
 #     to its flowpath's outlet nexus and reports nexuses shared by several POIs; it writes
 #     ngen_hydrofabric_reconciled_base.gpkg, and HA-10 adds `hydrolocation_attributes` after it,
 #     which writes the final ngen_hydrofabric_reconciled.gpkg;
-#   - HA-11 adds `validate` at the end (spec §3.5 checks, validate/validation_report.csv).
+#   - HA-11 adds `hydrolocation_checks` at the end (spec §3.5 checks, checks/hydrolocation_checks.csv).
 stages:
   prepare:
     cmd: >
@@ -309,31 +309,31 @@ stages:
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/harmonized/water_management_attributes.gpkg
     outs:
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_reconciled.gpkg
-  validate:
+  hydrolocation_checks:
     # HA-11: spec §3.5 checks on the final gpkg (added hydrolocations reach it, POIs sit on their
     # flowpath's outlet nexus, no hydrolocation is lost, counts vs. the baseline). Writes the report
-    # and fails on hard errors. validate.baseline_gpkg is not a dep: it is another pipeline's
+    # and fails on hard errors. hydrolocation_checks.baseline_gpkg is not a dep: it is another pipeline's
     # output and only feeds the informational counts (skipped when missing).
     cmd: >
-      docker compose run --rm hydrofabric ./bash/run-validate-hydrolocations.sh
+      docker compose run --rm hydrofabric ./bash/run-check-hydrolocations.sh
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_hydrolocations.gpkg
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_refactored.gpkg
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_reconciled.gpkg
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/aggregate/poi_report.csv
       /ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/nexus_poi_conflicts.csv
-      /ngen-workflow/output/hydrolocation_addition/${domain.name}/validate/validation_report.csv
+      /ngen-workflow/output/hydrolocation_addition/${domain.name}/checks/hydrolocation_checks.csv
       "${aggregate.poi_classes}"
-      --baseline "${validate.baseline_gpkg}"
+      --baseline "${hydrolocation_checks.baseline_gpkg}"
     params:
       - aggregate.poi_classes
-      - validate.baseline_gpkg
+      - hydrolocation_checks.baseline_gpkg
     deps:
-      - ../../ngen-workflow/bash/run-validate-hydrolocations.sh
-      - ../../ngen-workflow/Python/validate_hydrolocations.py
+      - ../../ngen-workflow/bash/run-check-hydrolocations.sh
+      - ../../ngen-workflow/Python/check_hydrolocations.py
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_hydrolocations.gpkg
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/reference/reference_hydrofabric_refactored.gpkg
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/ngen_hydrofabric_reconciled.gpkg
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/aggregate/poi_report.csv
       - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/ngen/nexus_poi_conflicts.csv
     outs:
-      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/validate/validation_report.csv
+      - ../../ngen-workflow/output/hydrolocation_addition/${domain.name}/checks/hydrolocation_checks.csv

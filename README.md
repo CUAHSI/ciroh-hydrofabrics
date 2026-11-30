@@ -224,6 +224,34 @@ USGS reference; pass `--reference-gpkg` for the same COMID selection.
 Source identity, matched/missing counts and a freshly computed SHA256 checksum are recorded
 in the generated geopackage provenance and USGS attribute tables.
 
+### Hydrolocation addition
+
+The [hydrolocation-addition pipeline](pipelines/hydrolocation_addition/README.md)
+is an alternative to the post-`reconcile` `water_management` stage: it adds
+water-management features (and any other user-supplied hydrolocations) to the
+reference `hydrolocations` *before* `refactor`, so they are carried through the
+whole build and can get their own nexus (a Hydrolocation Addition, see
+[GLOSSARY.md](GLOSSARY.md)). It runs on the same small domain as the subset
+pipeline and leaves the other pipelines unchanged. Design and decisions:
+[hydrolocation-addition spec](docs/specs/hydrolocation-addition-spec.md).
+
+Its stages are those of the subset pipeline without `subset_inputs` and
+`water_management`, with these changes (outputs under
+`ngen-workflow/output/hydrolocation_addition/<domain.name>/`):
+
+| Stage | Change | Main output |
+|---|---|---|
+| `harmonize_sources` (new, after `reference_corrections`) | Links the diversion/reservoir sources to reference flowpaths and writes them as additions rows plus attribute tables keyed by `hl_reference`. | `harmonized/water_management_additions.csv`, `harmonized/water_management_attributes.gpkg` |
+| `hydrolocation_addition` (new) | Appends the additions to the reference `hydrolocations` (ids from `hydrolocation_addition.id_offset`), skipping features already present, and reports every row. | `reference/reference_hydrofabric_hydrolocations.gpkg` (`hydrolocation_additions_report`) |
+| `refactor`, `aggregate` (POI-aware copies) | Hydrolocations whose `hl_class` is in `aggregate.poi_classes` get their own flowpath outlet and nexus. The default `""` gives the baseline network. | `aggregate/poi_report.csv` |
+| `reconcile` (copy) | A POI's `nex_id` is its flowpath's outlet nexus; nexuses shared by several POIs are reported. | `ngen/ngen_hydrofabric_reconciled_base.gpkg`, `ngen/nexus_poi_conflicts.csv` |
+| `hydrolocation_attributes` (new) | Adds the harmonizer attribute tables, `hydrolocation_classes` and `hydrolocation_provenance`. | `ngen/ngen_hydrofabric_reconciled.gpkg` (final) |
+| `hydrolocation_checks` (new) | Checks that added hydrolocations reach the final file, POIs sit on their outlet nexus and no hydrolocation is lost; compares catchment/nexus counts with `hydrolocation_checks.baseline_gpkg`. Fails the stage on hard errors. | `checks/hydrolocation_checks.csv` |
+
+Run single stages with `--single-item` or `--downstream` while the VPU 14 DEM
+tiles are missing on HydroShare (see the
+[pipeline README](pipelines/hydrolocation_addition/README.md#running)).
+
 ## DVC Pipeline Stages
 
 The devcon pipeline stages are defined in [pipelines/demo/devcon/dvc.yaml](pipelines/demo/devcon/dvc.yaml).

@@ -1,4 +1,4 @@
-"""Tests for the validate stage script (HA-11, validate_hydrolocations.py, spec section 3.5)."""
+"""Tests for the hydrolocation_checks stage script (HA-11, check_hydrolocations.py, spec section 3.5)."""
 
 import importlib.util
 from pathlib import Path
@@ -21,7 +21,7 @@ def _load(name):
     return module
 
 
-val = _load("validate_hydrolocations")
+val = _load("check_hydrolocations")
 
 CRS = "EPSG:5070"
 
@@ -76,7 +76,7 @@ def inputs(tmp_path):
     baseline = tmp_path / "baseline.gpkg"
     write_final(baseline, FINAL_HL, CLASSES)
     return {"reference": reference, "refactored": refactored, "final": final, "poi_report": poi_report,
-            "conflicts": conflicts, "out": tmp_path / "validate" / "validation_report.csv", "baseline": baseline}
+            "conflicts": conflicts, "out": tmp_path / "hydrolocation_checks" / "hydrolocation_checks.csv", "baseline": baseline}
 
 
 def run(inputs, classes="dam,gage", baseline=True):

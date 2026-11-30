@@ -79,7 +79,7 @@ A Contribution that fixes errors in the network, geometry, or hydrolocations.
 _Avoid_: fix, topo fix
 
 **Enhancement**:
-A Contribution that adds science content, such as attributes, model parameters, or states.
+A Contribution that adds science content, such as attributes, model parameters, states, or hydrolocations.
 _Avoid_: value-added content, enrichment
 
 **Method Change**:
@@ -91,6 +91,20 @@ _Avoid_: new stage, custom stage
 **Data Model**:
 The layers, columns, types, and ID conventions a hydrofabric follows (e.g. the v2.2 data model, the NWMv4 data model).
 _Avoid_: schema, format, hydrofabric version
+
+## Hydrolocations
+
+**Hydrolocation**:
+A real-world feature or reporting point, such as a streamgage, dam, reservoir outlet, forecast point or diversion, linked to the flow network of a hydrofabric and identified by its source id.
+_Avoid_: POI (for a single feature), point feature
+
+**Point of Interest (POI)**:
+A position on the flow network where one or more co-located Hydrolocations are rolled up into one point.
+_Avoid_: hydrolocation (for the position)
+
+**Hydrolocation Addition**:
+An Enhancement that adds Hydrolocations missing from the hydrofabric a Build starts from, early in the build, so that they are carried into the Community NextGen Hydrofabric.
+_Avoid_: water-management addition, POI addition
 
 ## Checks
 
