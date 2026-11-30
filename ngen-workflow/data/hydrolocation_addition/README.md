@@ -132,7 +132,8 @@ From the NOAA v2.2 `hydrolocations` layer (VPU 14), plus `resops` (official Next
 Each row can be submitted upstream with the
 [`06-hydrolocations`](https://github.com/lynker-spatial/community.fabric/blob/main/.github/ISSUE_TEMPLATE/06-hydrolocations.yml)
 issue template of `lynker-spatial/community.fabric` ("Report many" mode: one value per line per
-field). The export helper is task HA-13.
+field). The pipeline does not need this; an export helper (spec task HA-13) is deferred until
+additions are submitted upstream.
 
 | Template field | Template required | CSV column | Notes |
 |---|---|---|---|
@@ -140,15 +141,18 @@ field). The export helper is task HA-13.
 | Report Mode | yes | – | "single" for one row, "many" otherwise. |
 | VPU(s) | yes | `vpuid` | Pipeline `vpuid` when empty. |
 | HL Reference(s) | yes | `hl_type` | The template field holds the id system (e.g. `usgs-gage`), not NOAA's `<hl_type>-<hl_link>`. |
-| HL Link(s) | yes | `hl_link` | |
+| HL Link (Internal ID / Unique Identifier)(s) | yes | `hl_link` | Also used in the issue title. |
 | HL Source (Optional) | no | `hl_source` | |
 | Target Flowpath ID(s) | yes | `flowpath_id` | Optional here, but required upstream: fill it (or use the pipeline's linked id) before submitting. |
 | Latitude(s) | yes | `latitude` | |
 | Longitude(s) | yes | `longitude` | |
 | EPSG Code(s) | yes | `epsg` | |
-| Describe the new hydrolocation(s) | no | `description` | The template has one description for all rows. |
+| Describe the new hydrolocation(s) / Additional Details | no | `description` | The template has one description for all rows. |
 | – | – | `hl_class`, `link_method` | Local only; no template field. |
 
-The template is still changing (see
-[community.fabric#2](https://github.com/lynker-spatial/community.fabric/issues/2)); check the
-mapping against the current template before submitting.
+Field labels checked on 2026-11-30 against the template (last changed 2025-10-24) and the
+community export script `.github/scripts/export_hydrofabric_issues.py`. In "many" mode that
+script drops empty lines, so every field must have a value on every row; VPU(s), EPSG Code(s)
+and HL Source may instead be a single line that applies to all rows. The template has changed
+before (see [community.fabric#2](https://github.com/lynker-spatial/community.fabric/issues/2));
+check the mapping again before submitting.

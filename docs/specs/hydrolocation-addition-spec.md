@@ -2,7 +2,7 @@
 
 **Branch:** `hydrolocation-addition` (from `water-management-feature-addition`)
 **Pipeline:** `pipelines/hydrolocation_addition/` (new; existing pipelines are not changed)
-**Status:** in progress (Phase 0 done; Phase 1 done; Phase 2 done; Phase 3 done; Phase 4 done; Phase 5: HA-11, HA-12 done)
+**Status:** in progress (Phase 0 done; Phase 1 done; Phase 2 done; Phase 3 done; Phase 4 done; Phase 5: HA-11, HA-12 done, HA-13 deferred)
 **Last updated:** 2026-11-30
 
 ## 1. Goal
@@ -88,21 +88,21 @@ corrected topology. The removed stages are `subset_inputs` (folded into `harmoni
 ### 3.2 Contribution table: `hydrolocation_additions.csv`
 
 One row per feature. Mirrors the community `06-hydrolocations-additions` template so a row can
-be submitted upstream unchanged (HA-13). Users can hand-write it, like `topology.csv`; source
+be submitted upstream unchanged (export helper HA-13, deferred). Users can hand-write it, like `topology.csv`; source
 harmonizers (§3.3) generate it.
 
 | Column | Required | Community template field | Notes |
 |---|---|---|---|
-| `hl_type` | yes | `hl_reference` (type part) | e.g. `reservoir`, `diversion`, `nwis`. Combined with `hl_link` into NOAA `hl_reference = <hl_type>-<hl_link>`. |
-| `hl_link` | yes | `hl_link` | Id in the source system (GRanD id, WDID, ...). `(hl_type, hl_link)` must be unique. |
-| `latitude`, `longitude` | yes | `New Latitude(s)`, `New Longitude(s)` | Point location. |
-| `epsg` | yes | `New EPSG Code(s)` | CRS of the coordinates. |
-| `hl_source` | no | `hl_source` | Data provider; defaults to the `contributor` param. |
+| `hl_type` | yes | `HL Reference(s)` (type part) | e.g. `reservoir`, `diversion`, `nwis`. Combined with `hl_link` into NOAA `hl_reference = <hl_type>-<hl_link>`. |
+| `hl_link` | yes | `HL Link (Internal ID / Unique Identifier)(s)` | Id in the source system (GRanD id, WDID, ...). `(hl_type, hl_link)` must be unique. |
+| `latitude`, `longitude` | yes | `Latitude(s)`, `Longitude(s)` | Point location. |
+| `epsg` | yes | `EPSG Code(s)` | CRS of the coordinates. |
+| `hl_source` | no | `HL Source (Optional)` | Data provider; defaults to the `contributor` param. |
 | `hl_class` | no | – | NOAA class (`dam`, `reservoir`, `waterbody`, `gage`, `diversion`, ...). Defaults from a `hl_type → hl_class` map in params. Drives `aggregate.poi_classes`. |
-| `flowpath_id` | no | `Target Flowpath ID(s)` | Reference flowpath id (COMID). When given it is used as-is (validated to exist); otherwise the generic linker chooses it. Required by the template, so HA-13 fills it from the linker before export. |
+| `flowpath_id` | no | `Target Flowpath ID(s)` | Reference flowpath id (COMID). When given it is used as-is (validated to exist); otherwise the generic linker chooses it. Required by the template, so fill it from the linker output (`hydrolocation_additions_report.flowpath_id`) before submitting. |
 | `vpuid` | no | `VPU(s)` | Checked against the pipeline VPU. |
 | `link_method` | no | – | Filled by harmonizers to record how `flowpath_id` was chosen. |
-| `description` | no | `Describe the issue / Additional Details` | Free text. |
+| `description` | no | `Describe the new hydrolocation(s) / Additional Details` | Free text. |
 
 `hl_uri`, `hl_id`, `poi_id`, `pathmeas`, `reachmeas` are computed by `hydrolocation_addition`.
 
@@ -325,7 +325,7 @@ Status: `todo` · `doing` · `done` · `blocked`. Update this table as work prog
 | **Phase 5: checks and docs** | | | |
 | HA-11 | `hydrolocation_checks` stage implementing §3.5. Done: `Python/check_hydrolocations.py` + `bash/run-check-hydrolocations.sh` write `checks/hydrolocation_checks.csv` and fail on hard errors (decision log). Strawberry, default: 5/5 added, 88/88 kept, 706 / 276 = baseline; water-management setting: 32/32 POI-class on their outlet nexus, 0 shadowed, 1 shared nexus, 719 / 289. | HA-09 | done |
 | HA-12 | Docs: pipeline README, root `README.md` stage reference, `GLOSSARY.md` term "Hydrolocation Addition", notebook section showing added hydrolocations reaching nexus. Done: `GLOSSARY.md` terms Hydrolocation, Point of Interest (POI), Hydrolocation Addition (an Enhancement); root `README.md` section "Hydrolocation addition"; pipeline README POI wording and links; new notebook `notebooks/hydrolocation_addition/water_management_as_hydrolocations.ipynb` (committed DVC outputs only), next to the unchanged exploration notebook, renamed `water_management_as_final_stage.ipynb` for the comparison. The `validate` stage is renamed `hydrolocation_checks` (decision log). | HA-11 | done |
-| HA-13 | Export helper: additions CSV → community template text (single / many mode) for upstream submission. | HA-02 | todo |
+| HA-13 | Export helper: additions CSV → community template text (single / many mode) for upstream submission. Not needed by the pipeline, which reads the additions CSV directly; only for submitting additions to `lynker-spatial/community.fabric` (decision log). | HA-02 | deferred |
 | **Phase 6: later** | | | |
 | HA-14 | Refactor events behind a flag (`refactor.use_events`): build the `events` layer from added hydrolocations (`REACHCODE`, `FromMeas`, `ToMeas`, `REACH_meas`) so the flowline is split at the point. | HA-11 | todo |
 | HA-15 | Full-VPU variant of the pipeline. | HA-11 | todo |
@@ -363,3 +363,4 @@ Status: `todo` · `doing` · `done` · `blocked`. Update this table as work prog
 | 2026-11-30 | HA-10: `ngen_hydrofabric_reconciled.gpkg` stays the pipeline's final file: `reconcile` writes `ngen_hydrofabric_reconciled_base.gpkg` and the new `hydrolocation_attributes` stage writes the final name (a copy of the base, layers unchanged, plus tables). Harmonizer attribute tables (layers of `<harmonizer>_attributes.gpkg` with an `hl_reference` column) are copied as separate non-spatial tables; `hydrolocations` keeps the official schema (reconcile orders its columns for `ngiab_data_cli`'s positional copy). Each row gets `fabric_hl_reference`: itself if added, `matched_hl_reference` if skipped as a duplicate (e.g. `resops-488` → `grand-488`, so ResOps metadata attaches to the existing dam), empty if not in the fabric. Tables are written even when empty (`water_management.enabled: false`) so the layer set does not depend on settings. `usgs_flowpath_attributes` is not copied: it is keyed by reference COMID, not NextGen `wb-` ids (it stays in `harmonized/`). `hydrolocation_classes` (`hl_reference`, `hl_class`) restores the class that reconcile drops, so users can see why a point has a nexus. Provenance goes to one `hydrolocation_provenance` table with a `harmonizer` column (not water-management specific, for future harmonizers). |
 | 2026-11-30 | HA-11: `hydrolocation_checks` is a Python stage (`check_hydrolocations.py`) that writes `checks/hydrolocation_checks.csv` (a DVC output; one summary row per check plus listed items) and exits non-zero only on hard errors: added hydrolocations missing from the refactored or final `hydrolocations`, a lost reference hydrolocation, or a non-shadowed POI-class hydrolocation (or any `nex_id`) not on its flowpath's outlet nexus. Shadowed POIs, shared nexuses, hydrolocations outside the domain network, and catchment/nexus counts are informational (counts `warn` if they differ from the baseline while `aggregate.poi_classes` is `""`). The baseline gpkg is the param `hydrolocation_checks.baseline_gpkg`, not a DVC dep (another pipeline's output, informational only); the comparison is skipped when it is empty or missing. The stage was first called `validate` (§3.1 draft) and renamed in HA-12, because `GLOSSARY.md` avoids "validation": checks 1-3 are Consistency Checks, the counts an Alignment Check. |
 | 2026-11-30 | HA-12: glossary terms follow the official meanings (NOAA OWP POI contract, Lynker hydrofabric data model, OGC HY_Features `HY_HydroLocation`; USGS `poi` in the exploration notebook): a Hydrolocation is a feature or reporting point linked to the network; a POI is the position where co-located hydrolocations are rolled up (`poi_id`), not only the hydrolocations of `aggregate.poi_classes`. `aggregate.poi_classes` selects the classes whose POIs become flowpath outlets with an own nexus (the POI contract makes every POI an outlet; this pipeline does it only for the selected classes). A Hydrolocation Addition is an Enhancement (the Enhancement examples now include hydrolocations); a missing or misplaced official hydrolocation stays a Correction. The notebook reads only committed DVC outputs (default `poi_classes: ""`, no `nex_id`) and quotes the water-management numbers from the pipeline README rather than reading scratch runs. |
+| 2026-11-30 | HA-13 deferred: the pipeline needs only the additions CSV (written by `harmonize_sources` or by hand), so an export to the community `06-hydrolocations` issue template is needed only for upstream submission, which is not planned now. The CSV keeps its template-compatible columns, so the helper can be added later. Template and `export_hydrofabric_issues.py` checked on 2026-11-30 (both last changed 2025-10-24); the field labels in §3.2 and the data README mapping were updated to match. Notes for a later implementation: in "many" mode the upstream export drops empty lines, so a partly empty field misaligns rows; VPU, EPSG and HL Source may be one line for all rows; there is one description per issue. |
