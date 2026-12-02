@@ -149,7 +149,7 @@
 
 
   const { initMap, toggleSplitView, fitToBbox, refreshStyleSources, setMapDataset } = useMap();
-  const { bootViewer, setLayerVisibility } = useViewer();
+  const { bootViewer } = useViewer();
   const { subsetAndDownload } = useSubset();
   const { loadNetworkGraph } = useNetwork();
 
@@ -240,7 +240,7 @@
     },
     async toggleNexus(checked) {
       await ensureNexusLayer();
-      setLayerVisibility(['res-nexus-circle'], checked);
+      setVisibilityBoth(['ref-nexus-circle'], ['res-nexus-circle'], checked);
     },
     toggleSplit(checked) {
       toggleSplitView(checked);

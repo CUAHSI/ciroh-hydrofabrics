@@ -1,6 +1,6 @@
 import {
   S3_MAP, REF_DIVIDES_PMTILES_URL, RES_DIVIDES_PMTILES_URL, RES_FLOWPATHS_PMTILES_URL,
-  COMMUNITY_HF_DIVIDES, COMMUNITY_HF_FLOWPATHS,
+  COMMUNITY_HF_DIVIDES, COMMUNITY_HF_FLOWPATHS, COMMUNITY_HF_NEXUS,
   MERGED_PMTILES_URL, VPU_PMTILES_URL,
   log, state,
 } from '../config.js';
@@ -22,9 +22,25 @@ function getMapDataset(key) {
       label: 'Community HF',
       divides:   { url: COMMUNITY_HF_DIVIDES,   sourceLayer: 'conus_divides' },
       flowpaths: { url: COMMUNITY_HF_FLOWPATHS, sourceLayer: 'conus_flowpaths' },
+      nexus:     { url: COMMUNITY_HF_NEXUS,     sourceLayer: 'nexus' },
     };
   }
   return null;
+}
+
+function addNexusTileLayer(map, prefix, nexus, visible) {
+  const srcId = `${prefix}-nexus-src`;
+  const layerId = `${prefix}-nexus-circle`;
+  map.addSource(srcId, { type: 'vector', url: `pmtiles://${nexus.url}` });
+  map.addLayer({
+    id: layerId, type: 'circle',
+    source: srcId, 'source-layer': nexus.sourceLayer,
+    layout: { visibility: visible ? 'visible' : 'none' },
+    paint: { 'circle-color': '#f59e0b', 'circle-radius': 3, 'circle-opacity': 0.85 },
+  });
+}
+function nexusToggleOn() {
+  return document.getElementById('toggle-nexus')?.checked ?? true;
 }
 
 function swapMapDataset(map, prefix, dataset) {
@@ -34,6 +50,8 @@ function swapMapDataset(map, prefix, dataset) {
     fpLine:  `${prefix}-flowpaths-line`,
     divSrc:  `${prefix}-divides-src`,
     fpSrc:   `${prefix}-flowpaths-src`,
+    nxLayer: `${prefix}-nexus-circle`,
+    nxSrc:   `${prefix}-nexus-src`,
   };
   const divVisible = map.getLayer(ids.divFill)
           ? map.getLayoutProperty(ids.divFill, 'visibility') !== 'none' : true;
@@ -45,6 +63,10 @@ function swapMapDataset(map, prefix, dataset) {
   }
   if (map.getSource(ids.divSrc)) map.removeSource(ids.divSrc);
   if (map.getSource(ids.fpSrc))  map.removeSource(ids.fpSrc);
+  if (map.getSource(ids.nxSrc)?.type === 'vector') {
+    if (map.getLayer(ids.nxLayer)) map.removeLayer(ids.nxLayer);
+    map.removeSource(ids.nxSrc);
+  }
 
   map.addSource(ids.divSrc, { type: 'vector', url: `pmtiles://${dataset.divides.url}` });
   map.addSource(ids.fpSrc,  { type: 'vector', url: `pmtiles://${dataset.flowpaths.url}` });
@@ -67,6 +89,9 @@ function swapMapDataset(map, prefix, dataset) {
     layout: { visibility: fpVisible ? 'visible' : 'none' },
     paint: { 'line-color': '#38bdf8', 'line-width': 1.2, 'line-opacity': 0.9 },
   });
+  if (dataset.nexus && !map.getSource(ids.nxSrc)) {
+    addNexusTileLayer(map, prefix, dataset.nexus, nexusToggleOn());
+  }
 }
 
 export function useMap() {
@@ -127,6 +152,8 @@ export function useMap() {
         layout: { visibility: 'visible' },
         paint: { 'line-color': '#38bdf8', 'line-width': 1.2, 'line-opacity': 0.9 },
       });
+      addNexusTileLayer(state.mapRight, 'ref',
+        { url: COMMUNITY_HF_NEXUS, sourceLayer: 'nexus' }, nexusToggleOn());
     });
 
     function onMove(src, tgt) {
