@@ -164,7 +164,7 @@
 
 
   const { initMap, toggleSplitView, fitToBbox, refreshStyleSources, setMapDataset } = useMap();
-  const { bootViewer } = useViewer();
+  const { bootViewer, setLayerVisibility } = useViewer();
   const { subsetAndDownload } = useSubset();
   const { loadNetworkGraph } = useNetwork();
 
@@ -270,8 +270,8 @@
     },
     async toggleNexus(checked) {
       // The left pane's nexus layer is loaded lazily from parquet.
-      if (activePane() === 'left') await ensureNexusLayer();
-      setActivePaneLayer('nexus', checked);
+      await ensureNexusLayer();
+      setLayerVisibility(['res-nexus-circle'], checked);
     },
     setFocusedPane(pane) {
       focusedPane = pane;

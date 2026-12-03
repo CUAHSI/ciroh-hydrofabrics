@@ -73,7 +73,6 @@ function _recomputeUrls() {
   COMMUNITY_HF_MAP     = COMMUNITY_HF_ORIGIN;
   COMMUNITY_HF_DIVIDES   = `${COMMUNITY_HF_MAP}/only_geometry/reference/divides.pmtiles`;
   COMMUNITY_HF_FLOWPATHS = `${COMMUNITY_HF_MAP}/only_geometry/reference/flowpaths.pmtiles`;
-  COMMUNITY_HF_NEXUS     = `${COMMUNITY_HF_MAP}/nexus.pmtiles`;
   PARQUET_URLS['divides']                = `${S3_PARQUET}/divides.parquet`;
   PARQUET_URLS['divide-attributes']      = `${S3_PARQUET}/divide-attributes.parquet`;
   PARQUET_URLS['flowpaths']              = `${S3_PARQUET}/flowpaths.parquet`;
@@ -105,8 +104,6 @@ export let COMMUNITY_HF_ORIGIN    = `${S3_ORIGIN}/${_communityBucketName}/${COMM
 export let COMMUNITY_HF_MAP       = COMMUNITY_HF_ORIGIN;
 export let COMMUNITY_HF_DIVIDES   = `${COMMUNITY_HF_MAP}/only_geometry/reference/divides.pmtiles`;
 export let COMMUNITY_HF_FLOWPATHS = `${COMMUNITY_HF_MAP}/only_geometry/reference/flowpaths.pmtiles`;
-export let COMMUNITY_HF_NEXUS = `${COMMUNITY_HF_MAP}/nexus.pmtiles`;
-
 
 export const PARQUET_URLS = {
   'divides':                `${S3_PARQUET}/divides.parquet`,
