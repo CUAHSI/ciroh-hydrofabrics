@@ -91,6 +91,13 @@
 
       <div id="layer-panel">
         <h2>Layers</h2>
+        <!-- Split view only: picks which pane the layer switches below control -->
+        <div id="pane-focus" class="pane-focus" role="group" aria-label="Pane the layer menu controls">
+          <button type="button" id="focus-left" class="active" aria-pressed="true"
+                  onclick="handlers.setFocusedPane('left')">Left</button>
+          <button type="button" id="focus-right" aria-pressed="false"
+                  onclick="handlers.setFocusedPane('right')">Right</button>
+        </div>
         <div class="layer-row">
           <label class="toggle-switch">
             <input type="checkbox" id="toggle-divides" checked
@@ -198,17 +205,58 @@
     document.getElementById('meta-render').textContent = renderMode ?? '—';
     document.getElementById('meta-panel').classList.add('visible');
   }
-  function setVisibilityBoth(leftIds, rightIds, visible) {
-    const v = visible ? 'visible' : 'none';
-    for (const id of leftIds) {
-      if (state.map?.getLayer(id)) state.map.setLayoutProperty(id, 'visibility', v);
-    }
-    if (state.mapRight) {
-      for (const id of rightIds) {
-        if (state.mapRight.getLayer(id)) state.mapRight.setLayoutProperty(id, 'visibility', v);
-      }
+  // Per-pane layer visibility. In split view the layer switches control only
+  // the focused pane; outside split view they control the left (only) pane.
+  const PANES = {
+    left:  { map: () => state.map,      prefix: 'res', divides: true, flowpaths: true, nexus: true },
+    right: { map: () => state.mapRight, prefix: 'ref', divides: true, flowpaths: true, nexus: true },
+  };
+  const LAYER_SUFFIXES = {
+    divides:   ['divides-fill', 'divides-line'],
+    flowpaths: ['flowpaths-line'],
+    nexus:     ['nexus-circle'],
+  };
+  let focusedPane = 'left';
+
+  function activePane() {
+    return state.splitActive ? focusedPane : 'left';
+  }
+
+  // Apply one layer group's saved visibility to one pane's map.
+  function applyPaneLayer(pane, layer) {
+    const map = PANES[pane].map();
+    if (!map) return;
+    const v = PANES[pane][layer] ? 'visible' : 'none';
+    for (const suffix of LAYER_SUFFIXES[layer]) {
+      const id = `${PANES[pane].prefix}-${suffix}`;
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v);
     }
   }
+  function applyPaneLayers(pane) {
+    for (const layer of Object.keys(LAYER_SUFFIXES)) applyPaneLayer(pane, layer);
+  }
+
+  // Show the active pane's settings in the switches and highlight its button.
+  function syncMenuToPane() {
+    const pane = activePane();
+    for (const layer of Object.keys(LAYER_SUFFIXES)) {
+      document.getElementById(`toggle-${layer}`).checked = PANES[pane][layer];
+    }
+    for (const side of ['left', 'right']) {
+      const btn = document.getElementById(`focus-${side}`);
+      btn.classList.toggle('active', side === pane);
+      btn.setAttribute('aria-pressed', side === pane ? 'true' : 'false');
+    }
+    document.body.dataset.focusedPane = pane;
+  }
+
+  // Record a switch change for the active pane and apply it to that pane only.
+  function setActivePaneLayer(layer, checked) {
+    const pane = activePane();
+    PANES[pane][layer] = checked;
+    applyPaneLayer(pane, layer);
+  }
+
   window.handlers = {
     authAction() {
       if (isAuthenticated()) {
@@ -225,25 +273,29 @@
       button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     },
     toggleDivides(checked) {
-      setVisibilityBoth(
-        ['res-divides-fill', 'res-divides-line'],
-        ['ref-divides-fill', 'ref-divides-line'],
-        checked
-      );
+      setActivePaneLayer('divides', checked);
     },
     toggleFlowpaths(checked) {
-      setVisibilityBoth(
-        ['res-flowpaths-line'],
-        ['ref-flowpaths-line'],
-        checked
-      );
+      setActivePaneLayer('flowpaths', checked);
     },
     async toggleNexus(checked) {
-      await ensureNexusLayer();
-      setVisibilityBoth(['ref-nexus-circle'], ['res-nexus-circle'], checked);
+      // The left pane's nexus layer is loaded lazily from parquet.
+      if (activePane() === 'left') await ensureNexusLayer();
+      setActivePaneLayer('nexus', checked);
+    },
+    setFocusedPane(pane) {
+      focusedPane = pane;
+      syncMenuToPane();
     },
     toggleSplit(checked) {
+      const firstOpen = checked && !state.mapRight;
       toggleSplitView(checked);
+      syncMenuToPane();
+      // The right map is built on a timeout the first time split view opens;
+      // apply the right pane's saved settings once its layers exist.
+      if (firstOpen) {
+        setTimeout(() => state.mapRight?.once('idle', () => applyPaneLayers('right')), 0);
+      }
     },
     subsetAndDownload,
     changeMapLeft(value) {
