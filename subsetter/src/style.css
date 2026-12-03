@@ -771,3 +771,6 @@ body.split-view[data-focused-pane="right"] #map-right {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
 }
+
+/* Source dropdown inside the layer menu (it was its own sidebar section) */
+#layer-panel #resource-panel { padding: 0; border-bottom: none; margin-bottom: 12px; }
