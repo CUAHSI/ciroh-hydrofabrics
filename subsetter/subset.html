@@ -207,12 +207,27 @@
   function applyPaneLayer(pane, layer) {
     const map = PANES[pane].map();
     if (!map) return;
-    const v = PANES[pane][layer] ? 'visible' : 'none';
+    // Nexus points exist only for researcher data right now so hide them for other sources.
+    const shown = PANES[pane][layer] && (layer !== 'nexus' || paneShowsResearcher(pane));
+    const v = shown ? 'visible' : 'none';
     for (const suffix of LAYER_SUFFIXES[layer]) {
       const id = `${PANES[pane].prefix}-${suffix}`;
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v);
     }
   }
+  function paneShowsResearcher(pane) {
+    return document.getElementById(`select-${pane}`).value === 'researcher';
+  }
+
+  // Make a pane's researcher nexus match its source, load it when the pane shows researcher data, draw it above divides/flowpaths
+  async function updatePaneNexus(pane) {
+    const { map, prefix } = PANES[pane];
+    if (!map()) return;
+    if (paneShowsResearcher(pane) && PANES[pane].nexus) await ensureNexusLayer(map(), prefix);
+    if (map().getLayer(`${prefix}-nexus-circle`)) map().moveLayer(`${prefix}-nexus-circle`);
+    applyPaneLayer(pane, 'nexus');
+  }
+
   function applyPaneLayers(pane) {
     for (const layer of Object.keys(LAYER_SUFFIXES)) applyPaneLayer(pane, layer);
   }
@@ -269,8 +284,8 @@
       setActivePaneLayer('flowpaths', checked);
     },
     async toggleNexus(checked) {
-      await ensureNexusLayer();
-      setLayerVisibility(['res-nexus-circle'], checked);
+      PANES[activePane()].nexus = checked;
+      await updatePaneNexus(activePane());
     },
     setFocusedPane(pane) {
       focusedPane = pane;
@@ -296,6 +311,7 @@
       }
       customInput.style.display = 'none';
       setMapDataset(state.map, 'res', value);
+      updatePaneNexus('left');
     },
     changeMapRight(value) {
       const customInput = document.getElementById('right-resource-custom');
@@ -306,6 +322,7 @@
       }
       customInput.style.display = 'none';
       setMapDataset(state.mapRight, 'ref', value);
+      updatePaneNexus('right');
     },
     onMapLabelResourceKeydown(event, side) {
       if (event.key !== 'Enter') return;
@@ -367,6 +384,9 @@
         refreshStyleSources();
         const meta = await bootViewer();
         showMeta(meta);
+        // A new resource brings new nexus points so refresh both panes to update.
+        await updatePaneNexus('left');
+        await updatePaneNexus('right');
         loadNetworkGraph().catch(err => log(`Network graph unavailable: ${err.message}`, 'error'));
         setProgress(100);
         if (meta.bbox) fitToBbox(meta.bbox);

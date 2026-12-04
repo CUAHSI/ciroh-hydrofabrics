@@ -103,6 +103,10 @@ function teardownViewer() {
   if (!map) return;
   for (const id of VIEWER_LAYERS)  { if (map.getLayer(id))  map.removeLayer(id); }
   for (const id of VIEWER_SOURCES) { if (map.getSource(id)) map.removeSource(id); }
+  const right = state.mapRight;
+  if (right?.getLayer('ref-nexus-circle')) right.removeLayer('ref-nexus-circle');
+  if (right?.getSource('ref-nexus-src'))   right.removeSource('ref-nexus-src');
+  researcherNexusGeojson = null;
   state.fileHandleCache = {};
   state.researcherBbox = null;
   clearPresignedUrlCache();
@@ -272,20 +276,32 @@ function showTooltip(lngLat, { title, rows }, map) {
     .addTo(map);
 }
 
-// Nexus points drive subset selection
-export async function ensureNexusLayer() {
-  const { map } = state;
-  if (map.getSource('res-nexus-src')) return;
+// Researcher nexus points, parsed once and shared by both panes.
+let researcherNexusGeojson = null;
+
+async function loadResearcherNexus() {
+  if (researcherNexusGeojson) return researcherNexusGeojson;
+  await initHyparquet();
+  const rows = await readParquetAll(PARQUET_URLS['nexus']);
+  const col = geomCol(rows);
+  if (!col || rows.length === 0) return null;
+  researcherNexusGeojson = rowsToGeojson(rows, col);
+  return researcherNexusGeojson;
+}
+
+// Add the researcher nexus layer to a pane's map (left: 'res', right: 'ref').
+// Nexus points drive subset selection, which only the left pane supports.
+export async function ensureNexusLayer(map = state.map, prefix = 'res') {
+  const srcId = `${prefix}-nexus-src`;
+  const layerId = `${prefix}-nexus-circle`;
+  if (!map || map.getSource(srcId)) return;
   log('Loading nexus...', 'info');
   try {
-    await initHyparquet();
-    const rows = await readParquetAll(PARQUET_URLS['nexus']);
-    const col = geomCol(rows);
-    if (col && rows.length > 0) {
-      const gj = rowsToGeojson(rows, col);
-      map.addSource('res-nexus-src', { type: 'geojson', data: gj, generateId: true });
+    const gj = await loadResearcherNexus();
+    if (gj && !map.getSource(srcId)) {
+      map.addSource(srcId, { type: 'geojson', data: gj, generateId: true });
       map.addLayer({
-        id: 'res-nexus-circle', type: 'circle', source: 'res-nexus-src',
+        id: layerId, type: 'circle', source: srcId,
         layout: { visibility: 'visible' },
         paint: {
           'circle-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#fbbf24', '#f59e0b'],
@@ -294,28 +310,27 @@ export async function ensureNexusLayer() {
         },
       });
 
-      map.on('click', 'res-nexus-circle', (e) => {
+      map.on('click', layerId, (e) => {
         const f = e.features[0];
         showTooltip(e.lngLat, buildNexusTooltip(f.properties), map);
-        selectNexus(f.properties.id);
+        if (map === state.map) selectNexus(f.properties.id);
       });
 
       let hoveredNexusId = null;
-      map.on('mousemove', 'res-nexus-circle', (e) => {
+      map.on('mousemove', layerId, (e) => {
         map.getCanvas().style.cursor = 'pointer';
         const id = e.features[0]?.id;
         if (id === undefined || id === hoveredNexusId) return;
-        if (hoveredNexusId !== null) map.setFeatureState({ source: 'res-nexus-src', id: hoveredNexusId }, { hover: false });
+        if (hoveredNexusId !== null) map.setFeatureState({ source: srcId, id: hoveredNexusId }, { hover: false });
         hoveredNexusId = id;
-        map.setFeatureState({ source: 'res-nexus-src', id: hoveredNexusId }, { hover: true });
+        map.setFeatureState({ source: srcId, id: hoveredNexusId }, { hover: true });
       });
-      map.on('mouseleave', 'res-nexus-circle', () => {
+      map.on('mouseleave', layerId, () => {
         map.getCanvas().style.cursor = '';
-        if (hoveredNexusId !== null) map.setFeatureState({ source: 'res-nexus-src', id: hoveredNexusId }, { hover: false });
+        if (hoveredNexusId !== null) map.setFeatureState({ source: srcId, id: hoveredNexusId }, { hover: false });
         hoveredNexusId = null;
       });
 
-      log(`  nexus: ${rows.length} points`, 'success');
     }
   } catch (e) { log(`nexus error: ${e.message}`, 'error'); }
 }
