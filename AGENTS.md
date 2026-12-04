@@ -20,6 +20,12 @@ description of the project structure and purpose.
   change, since it is the canonical stage-by-stage reference.
 - Do not commit credentials (AWS/HydroShare profiles, tokens). Check for
   stray files like `github_token.txt` before adding new secrets.
+- Always use the project's pixi environment (`pixi.toml` in the repo root)
+  for Python: run scripts and tests with `pixi run ...` (for example
+  `pixi run pytest tests/scripts/test_topology_fix.py` or `./run_tests.sh`),
+  never the system Python. Install missing libraries into it with
+  `pixi add <package>` (or `pixi add --pypi <package>`) and commit the
+  resulting `pixi.toml` and `pixi.lock` changes.
 - Write all agent scratch files (Jira dumps, comment and description
   bodies, helper scripts, backups) under `.scratch/`, not `/tmp` or the
   OS temp directory: the file tools and terminal `cd` only reach paths
