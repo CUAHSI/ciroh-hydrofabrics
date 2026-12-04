@@ -20,7 +20,7 @@
     <select id="select-left" onchange="handlers.changeMapLeft(this.value)">
       <option value="researcher" selected>Researcher Data</option>
       <option value="community">Community HF</option>
-      <option value="custom">Custom…</option>
+      <option value="__custom__">Custom…</option>
     </select>
     <input id="left-resource-custom" class="map-label-custom" type="text" placeholder="Enter resource ID…"
            autocomplete="off" spellcheck="false" style="display:none"
@@ -61,15 +61,6 @@
         <span id="status-text">Initializing...</span>
       </div>
 
-      <div id="resource-panel">
-        <label for="resource-id-select">Resource ID</label>
-        <div class="resource-row">
-          <select id="resource-id-select" aria-label="Resource ID selector" onchange="handlers.onResourceSelectChange(this.value)"></select>
-          <button id="resource-id-apply" type="button" onclick="handlers.applyResourceId()">Load</button>
-        </div>
-        <input id="resource-id-custom" type="text" placeholder="Enter resource ID…" autocomplete="off" spellcheck="false" style="display:none" />
-      </div>
-
       <div id="meta-panel">
         <div class="meta-row">
           <span class="meta-label">VPU ID</span>
@@ -91,6 +82,30 @@
 
       <div id="layer-panel">
         <h2>Layers</h2>
+        <!-- Split view only: picks which pane the layer switches below control -->
+        <div id="pane-focus" class="pane-focus" role="group" aria-label="Pane the layer menu controls">
+          <button type="button" id="focus-left" class="active" aria-pressed="true"
+                  onclick="handlers.setFocusedPane('left')">Left</button>
+          <button type="button" id="focus-right" aria-pressed="false"
+                  onclick="handlers.setFocusedPane('right')">Right</button>
+        </div>
+        <!-- Source shown in the focused pane (same choices as the map-label dropdowns) -->
+        <div id="resource-panel">
+          <label for="resource-id-select">Source</label>
+          <div class="resource-row">
+            <select id="resource-id-select" aria-label="Source for the focused pane"
+                    onchange="handlers.onResourceSelectChange(this.value)">
+              <option value="researcher">Researcher Data</option>
+              <option value="community">Community HF</option>
+              <option value="__custom__">Custom…</option>
+            </select>
+            <button id="resource-id-apply" type="button" style="display:none"
+                    onclick="handlers.applyResourceId()">Load</button>
+          </div>
+          <input id="resource-id-custom" type="text" placeholder="Enter resource ID…" autocomplete="off"
+                 spellcheck="false" style="display:none"
+                 onkeydown="if (event.key === 'Enter') handlers.applyResourceId()" />
+        </div>
         <div class="layer-row">
           <label class="toggle-switch">
             <input type="checkbox" id="toggle-divides" checked
@@ -160,33 +175,6 @@
     document.getElementById('auth-strip').classList.toggle('authed', authed);
   }
 
-  function initResourceSelector() {
-    const select = document.getElementById('resource-id-select');
-    const resourceOptions = [
-      { label: 'Default Resource', value: DEFAULT_RESOURCE_ID },
-      { label: 'Placeholder Resource A', value: 'replace-with-resource-id-a' },
-      { label: 'Placeholder Resource B', value: 'replace-with-resource-id-b' },
-    ];
-    resourceOptions.push({ label: 'Custom…', value: '__custom__' });
-
-    for (const optionConfig of resourceOptions) {
-      const option = document.createElement('option');
-      option.value = optionConfig.value;
-      option.textContent = optionConfig.label;
-      select.appendChild(option);
-    }
-
-    const isKnown = resourceOptions.some(opt => opt.value !== '__custom__' && opt.value === RESOURCE_ID);
-    if (isKnown) {
-      select.value = RESOURCE_ID;
-    } else {
-      select.value = '__custom__';
-      const customInput = document.getElementById('resource-id-custom');
-      customInput.value = RESOURCE_ID;
-      customInput.style.display = 'block';
-    }
-  }
-
   function setStatus(text, dotClass = 'loading') {
     document.getElementById('status-text').textContent = text;
     document.getElementById('status-dot').className = dotClass;
@@ -198,17 +186,82 @@
     document.getElementById('meta-render').textContent = renderMode ?? '—';
     document.getElementById('meta-panel').classList.add('visible');
   }
-  function setVisibilityBoth(leftIds, rightIds, visible) {
-    const v = visible ? 'visible' : 'none';
-    for (const id of leftIds) {
-      if (state.map?.getLayer(id)) state.map.setLayoutProperty(id, 'visibility', v);
-    }
-    if (state.mapRight) {
-      for (const id of rightIds) {
-        if (state.mapRight.getLayer(id)) state.mapRight.setLayoutProperty(id, 'visibility', v);
-      }
+  // Per-pane layer visibility. In split view the layer switches control only
+  // the focused pane; outside split view they control the left (only) pane.
+  const PANES = {
+    left:  { map: () => state.map,      prefix: 'res', divides: true, flowpaths: true, nexus: true },
+    right: { map: () => state.mapRight, prefix: 'ref', divides: true, flowpaths: true, nexus: true },
+  };
+  const LAYER_SUFFIXES = {
+    divides:   ['divides-fill', 'divides-line'],
+    flowpaths: ['flowpaths-line'],
+    nexus:     ['nexus-circle'],
+  };
+  let focusedPane = 'left';
+
+  function activePane() {
+    return state.splitActive ? focusedPane : 'left';
+  }
+
+  // Apply one layer group's saved visibility to one pane's map.
+  function applyPaneLayer(pane, layer) {
+    const map = PANES[pane].map();
+    if (!map) return;
+    // Nexus points exist only for researcher data right now so hide them for other sources.
+    const shown = PANES[pane][layer] && (layer !== 'nexus' || paneShowsResearcher(pane));
+    const v = shown ? 'visible' : 'none';
+    for (const suffix of LAYER_SUFFIXES[layer]) {
+      const id = `${PANES[pane].prefix}-${suffix}`;
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', v);
     }
   }
+  function paneShowsResearcher(pane) {
+    return document.getElementById(`select-${pane}`).value === 'researcher';
+  }
+
+  // Make a pane's researcher nexus match its source, load it when the pane shows researcher data, draw it above divides/flowpaths
+  async function updatePaneNexus(pane) {
+    const { map, prefix } = PANES[pane];
+    if (!map()) return;
+    if (paneShowsResearcher(pane) && PANES[pane].nexus) await ensureNexusLayer(map(), prefix);
+    if (map().getLayer(`${prefix}-nexus-circle`)) map().moveLayer(`${prefix}-nexus-circle`);
+    applyPaneLayer(pane, 'nexus');
+  }
+
+  function applyPaneLayers(pane) {
+    for (const layer of Object.keys(LAYER_SUFFIXES)) applyPaneLayer(pane, layer);
+  }
+
+  // Show the active pane's settings in the switches and highlight its button.
+  function syncMenuToPane() {
+    const pane = activePane();
+    for (const layer of Object.keys(LAYER_SUFFIXES)) {
+      document.getElementById(`toggle-${layer}`).checked = PANES[pane][layer];
+    }
+    for (const side of ['left', 'right']) {
+      const btn = document.getElementById(`focus-${side}`);
+      btn.classList.toggle('active', side === pane);
+      btn.setAttribute('aria-pressed', side === pane ? 'true' : 'false');
+    }
+    document.body.dataset.focusedPane = pane;
+    const source = document.getElementById(`select-${pane}`).value;
+    document.getElementById('resource-id-select').value = source;
+    showCustomInput(source === '__custom__');
+  }
+
+  // Show the resource-ID box and Load button only for "Custom…".
+  function showCustomInput(show) {
+    document.getElementById('resource-id-custom').style.display = show ? 'block' : 'none';
+    document.getElementById('resource-id-apply').style.display = show ? 'block' : 'none';
+  }
+
+  // Record a switch change for the active pane and apply it to that pane only.
+  function setActivePaneLayer(layer, checked) {
+    const pane = activePane();
+    PANES[pane][layer] = checked;
+    applyPaneLayer(pane, layer);
+  }
+
   window.handlers = {
     authAction() {
       if (isAuthenticated()) {
@@ -225,25 +278,28 @@
       button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     },
     toggleDivides(checked) {
-      setVisibilityBoth(
-        ['res-divides-fill', 'res-divides-line'],
-        ['ref-divides-fill', 'ref-divides-line'],
-        checked
-      );
+      setActivePaneLayer('divides', checked);
     },
     toggleFlowpaths(checked) {
-      setVisibilityBoth(
-        ['res-flowpaths-line'],
-        ['ref-flowpaths-line'],
-        checked
-      );
+      setActivePaneLayer('flowpaths', checked);
     },
     async toggleNexus(checked) {
-      await ensureNexusLayer();
-      setLayerVisibility(['res-nexus-circle'], checked);
+      PANES[activePane()].nexus = checked;
+      await updatePaneNexus(activePane());
+    },
+    setFocusedPane(pane) {
+      focusedPane = pane;
+      syncMenuToPane();
     },
     toggleSplit(checked) {
+      const firstOpen = checked && !state.mapRight;
       toggleSplitView(checked);
+      syncMenuToPane();
+      // The right map is built on a timeout the first time split view opens;
+      // apply the right pane's saved settings once its layers exist.
+      if (firstOpen) {
+        setTimeout(() => state.mapRight?.once('idle', () => applyPaneLayers('right')), 0);
+      }
     },
     subsetAndDownload,
     changeMapLeft(value) {
@@ -255,6 +311,7 @@
       }
       customInput.style.display = 'none';
       setMapDataset(state.map, 'res', value);
+      updatePaneNexus('left');
     },
     changeMapRight(value) {
       const customInput = document.getElementById('right-resource-custom');
@@ -265,6 +322,7 @@
       }
       customInput.style.display = 'none';
       setMapDataset(state.mapRight, 'ref', value);
+      updatePaneNexus('right');
     },
     onMapLabelResourceKeydown(event, side) {
       if (event.key !== 'Enter') return;
@@ -273,24 +331,20 @@
       handlers.applyResourceId(resourceId);
     },
     onResourceSelectChange(value) {
-      const customInput = document.getElementById('resource-id-custom');
-      customInput.style.display = value === '__custom__' ? 'block' : 'none';
-      if (value === '__custom__') customInput.focus();
-    },
-    applyResourceId() {
-      const select = document.getElementById('resource-id-select');
-      const customInput = document.getElementById('resource-id-custom');
-      const resourceId = (select?.value === '__custom__'
-        ? customInput?.value
-        : select?.value
-      || '').trim();
-      if (!resourceId || resourceId === '__custom__') return;
-
-      // keep the sidebar selector in sync with the resource that's actually loaded
-      if (select) {
-        const isKnownOption = Array.from(select.options).some(opt => opt.value === resourceId);
-        if (isKnownOption) select.value = resourceId;
+      const pane = activePane();
+      document.getElementById(`select-${pane}`).value = value;
+      showCustomInput(value === '__custom__');
+      if (value === '__custom__') {
+        document.getElementById('resource-id-custom').focus();
+        return;
       }
+      if (pane === 'left') handlers.changeMapLeft(value);
+      else handlers.changeMapRight(value);
+    },
+    //apply custom resource ID
+    applyResourceId(id) {
+      const resourceId = (id ?? document.getElementById('resource-id-custom').value).trim();
+      if (!resourceId) return;
 
       const url = new URL(window.location.href);
       url.searchParams.set('resource_id', resourceId);
@@ -330,6 +384,9 @@
         refreshStyleSources();
         const meta = await bootViewer();
         showMeta(meta);
+        // A new resource brings new nexus points so refresh both panes to update.
+        await updatePaneNexus('left');
+        await updatePaneNexus('right');
         loadNetworkGraph().catch(err => log(`Network graph unavailable: ${err.message}`, 'error'));
         setProgress(100);
         if (meta.bbox) fitToBbox(meta.bbox);
@@ -371,7 +428,6 @@
 
     await initBucketName(RESOURCE_ID);
     updateAuthUi();
-    initResourceSelector();
     initMap();
     await new Promise(resolve => state.map.on('load', resolve));
     await runBoot(RESOURCE_ID);

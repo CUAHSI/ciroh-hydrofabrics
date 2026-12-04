@@ -105,13 +105,6 @@ export let COMMUNITY_HF_MAP       = COMMUNITY_HF_ORIGIN;
 export let COMMUNITY_HF_DIVIDES   = `${COMMUNITY_HF_MAP}/only_geometry/reference/divides.pmtiles`;
 export let COMMUNITY_HF_FLOWPATHS = `${COMMUNITY_HF_MAP}/only_geometry/reference/flowpaths.pmtiles`;
 
-export let pmtilesProtocolRegistered = false;
-export function isPmtilesProtocolRegistered() {
-  return pmtilesProtocolRegistered;
-}
-export function setPmtilesProtocolRegistered(val) { pmtilesProtocolRegistered = val;}
-
-
 export const PARQUET_URLS = {
   'divides':                `${S3_PARQUET}/divides.parquet`,
   'divide-attributes':      `${S3_PARQUET}/divide-attributes.parquet`,
