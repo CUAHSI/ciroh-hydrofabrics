@@ -1,10 +1,11 @@
 import {
   S3_MAP, REF_DIVIDES_PMTILES_URL, RES_DIVIDES_PMTILES_URL, RES_FLOWPATHS_PMTILES_URL,
-  COMMUNITY_HF_DIVIDES, COMMUNITY_HF_FLOWPATHS,
+  COMMUNITY_HF_MERGED,
   MERGED_PMTILES_URL, VPU_PMTILES_URL,
   log, state,
 } from '../config.js';
 import { ensurePmtilesProtocol } from '../auth.js';
+import { showTooltip, buildDivideTooltip, buildFlowpathTooltip } from '../useViewer.js';
 import { useDarkStyle } from '../updateMapFilters/dark-style.js';
 import { useLightStyle } from '../updateMapFilters/light-style.js';
 
@@ -20,8 +21,9 @@ function getMapDataset(key) {
   if (key === 'community') {
     return {
       label: 'Community HF',
-      divides:   { url: COMMUNITY_HF_DIVIDES,   sourceLayer: 'conus_divides' },
-      flowpaths: { url: COMMUNITY_HF_FLOWPATHS, sourceLayer: 'conus_flowpaths' },
+      // merged pmtiles holds flowpath and divide layers with attributes needed for tooltips
+      divides:   { url: COMMUNITY_HF_MERGED, sourceLayer: 'conus_divides' },
+      flowpaths: { url: COMMUNITY_HF_MERGED, sourceLayer: 'conus_flowpaths' },
     };
   }
   return null;
@@ -103,7 +105,7 @@ export function useMap() {
       if (state.mapRight.getSource('ref-divides-src')) return;
 
       state.mapRight.addSource('ref-divides-src', {
-        type: 'vector', url: `pmtiles://${COMMUNITY_HF_DIVIDES}`,
+        type: 'vector', url: `pmtiles://${COMMUNITY_HF_MERGED}`,
       });
       state.mapRight.addLayer({
         id: 'ref-divides-fill', type: 'fill',
@@ -119,13 +121,21 @@ export function useMap() {
       });
 
       state.mapRight.addSource('ref-flowpaths-src', {
-        type: 'vector', url: `pmtiles://${COMMUNITY_HF_FLOWPATHS}`,
+        type: 'vector', url: `pmtiles://${COMMUNITY_HF_MERGED}`,
       });
       state.mapRight.addLayer({
         id: 'ref-flowpaths-line', type: 'line',
         source: 'ref-flowpaths-src', 'source-layer': 'conus_flowpaths',
         layout: { visibility: 'visible' },
         paint: { 'line-color': '#38bdf8', 'line-width': 1.2, 'line-opacity': 0.9 },
+      });
+
+      // Community HF tooltips
+      state.mapRight.on('click', 'ref-divides-fill', (e) => {
+        showTooltip(e.lngLat, buildDivideTooltip(e.features[0].properties), state.mapRight);
+      });
+      state.mapRight.on('click', 'ref-flowpaths-line', (e) => {
+        showTooltip(e.lngLat, buildFlowpathTooltip(e.features[0].properties), state.mapRight);
       });
     });
 

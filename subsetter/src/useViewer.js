@@ -213,7 +213,7 @@ function selectNexus(nexusId) {
 }
 
 //Tooltip content builders
-function buildDivideTooltip(props) {
+export function buildDivideTooltip(props) {
   return {
     title: props.divide_id || 'Unknown Catchment',
     rows: [
@@ -221,13 +221,13 @@ function buildDivideTooltip(props) {
       ['Total Drainage Area', `${Number(props.tot_drainage_areasqkm).toFixed(4)} km²`],
       ['Length', `${Number(props.lengthkm).toFixed(3)} km`],
       ['Type', props.type],
-      ['Has Flowline', props.has_flowline === true ? 'Yes' : 'No'],
+      ['Has Flowline', (props.has_flowline === true || props.has_flowline === 'true') ? 'Yes' : 'No'],
       ['VPU', props.vpuid],
     ],
   };
 }
 
-function buildFlowpathTooltip(props) {
+export function buildFlowpathTooltip(props) {
   return {
     title: props.id || 'Unknown Flowpath',
     rows: [
@@ -237,7 +237,7 @@ function buildFlowpathTooltip(props) {
       ['Total Drainage Area', `${Number(props.tot_drainage_areasqkm).toFixed(4)} km²`],
       ['Hydro Sequence', props.hydroseq],
       ['Mainstem', props.mainstem],
-      ['Has Divide', props.has_divide === true ? 'Yes' : 'No'],
+      ['Has Divide', (props.has_divide === true || props.has_divide === 'true') ? 'Yes' : 'No'],
       ['VPU', props.vpuid],
     ],
   };
@@ -255,7 +255,7 @@ function buildNexusTooltip(props) {
 
 //Tooltip Popup
 let _activePopup = null;
-function showTooltip(lngLat, { title, rows }, map) {
+export function showTooltip(lngLat, { title, rows }, map) {
   if (_activePopup) _activePopup.remove();
 
   const html = `
