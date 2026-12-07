@@ -5,7 +5,7 @@ import {
   log, state,
 } from '../config.js';
 import { ensurePmtilesProtocol } from '../auth.js';
-import { showTooltip, buildDivideTooltip, buildFlowpathTooltip } from '../useViewer.js';
+import { showTooltip, buildDivideTooltip, buildFlowpathTooltip, addHoverHighlight } from '../useViewer.js';
 import { useDarkStyle } from '../updateMapFilters/dark-style.js';
 import { useLightStyle } from '../updateMapFilters/light-style.js';
 
@@ -48,26 +48,44 @@ function swapMapDataset(map, prefix, dataset) {
   if (map.getSource(ids.divSrc)) map.removeSource(ids.divSrc);
   if (map.getSource(ids.fpSrc))  map.removeSource(ids.fpSrc);
 
-  map.addSource(ids.divSrc, { type: 'vector', url: `pmtiles://${dataset.divides.url}` });
-  map.addSource(ids.fpSrc,  { type: 'vector', url: `pmtiles://${dataset.flowpaths.url}` });
+  // promoteId gives each feature an id so hover feature-state works.
+  map.addSource(ids.divSrc, {
+    type: 'vector', url: `pmtiles://${dataset.divides.url}`,
+    promoteId: { [dataset.divides.sourceLayer]: 'divide_id' },
+  });
+  map.addSource(ids.fpSrc, {
+    type: 'vector', url: `pmtiles://${dataset.flowpaths.url}`,
+    promoteId: { [dataset.flowpaths.sourceLayer]: 'id' },
+  });
 
   map.addLayer({
     id: ids.divFill, type: 'fill',
     source: ids.divSrc, 'source-layer': dataset.divides.sourceLayer,
     layout: { visibility: divVisible ? 'visible' : 'none' },
-    paint: { 'fill-color': '#a78bfa', 'fill-opacity': 0.15 },
+    paint: {
+      'fill-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#c4b5fd', '#a78bfa'],
+      'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.35, 0.15],
+    },
   });
   map.addLayer({
     id: ids.divLine, type: 'line',
     source: ids.divSrc, 'source-layer': dataset.divides.sourceLayer,
     layout: { visibility: divVisible ? 'visible' : 'none' },
-    paint: { 'line-color': '#a78bfa', 'line-width': 0.8, 'line-opacity': 0.9 },
+    paint: {
+      'line-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#c4b5fd', '#a78bfa'],
+      'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2, 0.8],
+      'line-opacity': 0.9,
+    },
   });
   map.addLayer({
     id: ids.fpLine, type: 'line',
     source: ids.fpSrc, 'source-layer': dataset.flowpaths.sourceLayer,
     layout: { visibility: fpVisible ? 'visible' : 'none' },
-    paint: { 'line-color': '#38bdf8', 'line-width': 1.2, 'line-opacity': 0.9 },
+    paint: {
+      'line-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#7dd3fc', '#38bdf8'],
+      'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 3, 1.2],
+      'line-opacity': 0.9,
+    },
   });
 }
 
@@ -84,6 +102,8 @@ export function useMap() {
         zoom: 4,
         });
         state.map.addControl(new maplibregl.NavigationControl(), 'bottom-right');
+        addHoverHighlight(state.map, 'res-divides-fill');
+        addHoverHighlight(state.map, 'res-flowpaths-line');
       }
 
   function initMapRight() {
@@ -100,34 +120,49 @@ export function useMap() {
       pitch:   state.map.getPitch(),
     });
     state.mapRight.addControl(new maplibregl.NavigationControl(), 'bottom-right');
+    addHoverHighlight(state.mapRight, 'ref-divides-fill');
+    addHoverHighlight(state.mapRight, 'ref-flowpaths-line');
 
     state.mapRight.on('styledata', () => {
       if (state.mapRight.getSource('ref-divides-src')) return;
 
       state.mapRight.addSource('ref-divides-src', {
         type: 'vector', url: `pmtiles://${COMMUNITY_HF_MERGED}`,
+        promoteId: { conus_divides: 'divide_id' },
       });
       state.mapRight.addLayer({
         id: 'ref-divides-fill', type: 'fill',
         source: 'ref-divides-src', 'source-layer': 'conus_divides',
         layout: { visibility: 'visible' },
-        paint: { 'fill-color': '#a78bfa', 'fill-opacity': 0.15 },
+        paint: {
+          'fill-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#c4b5fd', '#a78bfa'],
+          'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.35, 0.15],
+        },
       });
       state.mapRight.addLayer({
         id: 'ref-divides-line', type: 'line',
         source: 'ref-divides-src', 'source-layer': 'conus_divides',
         layout: { visibility: 'visible' },
-        paint: { 'line-color': '#a78bfa', 'line-width': 0.8, 'line-opacity': 0.9 },
+        paint: {
+          'line-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#c4b5fd', '#a78bfa'],
+          'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 2, 0.8],
+          'line-opacity': 0.9,
+        },
       });
 
       state.mapRight.addSource('ref-flowpaths-src', {
         type: 'vector', url: `pmtiles://${COMMUNITY_HF_MERGED}`,
+        promoteId: { conus_flowpaths: 'id' },
       });
       state.mapRight.addLayer({
         id: 'ref-flowpaths-line', type: 'line',
         source: 'ref-flowpaths-src', 'source-layer': 'conus_flowpaths',
         layout: { visibility: 'visible' },
-        paint: { 'line-color': '#38bdf8', 'line-width': 1.2, 'line-opacity': 0.9 },
+        paint: {
+          'line-color': ['case', ['boolean', ['feature-state', 'hover'], false], '#7dd3fc', '#38bdf8'],
+          'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 3, 1.2],
+          'line-opacity': 0.9,
+        },
       });
 
       // Community HF tooltips
