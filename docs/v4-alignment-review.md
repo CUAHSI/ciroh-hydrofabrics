@@ -216,13 +216,53 @@ for 20, `prvi` for 21) and reads one set of roles per domain. It also checks
 that every tile a VRT names is present (`man$requires`), so a VRT must be
 collected **with its tiles**.
 
+### 9.0 What the OWP repository documents
+
+Checked 2026-12-11 against `NOAA-OWP/hydrofabric`: `main` (`16c425c`), `dev`,
+`dvc-hl-setup`, `original-+-o-CONUS-data`, `gh-pages` and the `v0.1.0` tag, by
+reading git history and files only. GitHub Issues and PRs were not checked.
+
+**No data location is documented.** The README says the staged inputs "come with
+`input_manifest.json`" but gives no link, bucket or remote. Neither `main` nor any
+branch contains an S3 URL, DVC remote or download link for input data. The only
+exact naming is the set of manifest roles in `scripts/run_vpu.R` (section 9.1).
+
+| Where | What it gives | What it does not give |
+|---|---|---|
+| `main`: `README.md` | The staged-input workflow and `input_manifest.json` | Where to get it |
+| `main`: `vignettes/inputs.Rmd` | Input contract (layers, columns), grid source and resolution per domain | File names, locations |
+| `main`: `NOTICE`, `THIRD_PARTY_NOTICES.md` | Licences and attribution (below) | Data locations |
+| `main`: `R/refactor_reference.R` | Rasters may be read from `/vsi*`, `s3://` or `https://` paths | Any actual URL |
+| `dvc-hl-setup` (last commit 2026-12-11) | DVC tracks `reference/v4/hydrolocations/OWP_specd_hydrolocations.gpkg` (14,675,968 bytes, md5 `e7fed3355d37993c70b32b941d85e936`). Recent commits: "add nws_lid column for NWIS and RFC gages", then "updated CONUS v4.1 waterbody hydrolocations (8,311 wbout and 39,167 wbin)". | `.dvc/config` is empty, so **no remote is recorded** and the file cannot be pulled from the repo alone |
+| `original-+-o-CONUS-data` (2026-10-27) | Draft methods docs for waterbody hydrolocations and hydraulic parameters (PR/USVI, Hawaii, Alaska). Names `prvi_wb_hydrolocations_fixed.gpkg` and `AK_wb_hydrolocations_FINAL.gpkg`. | Marks filenames, versions and S3/AWS paths "TO CONFIRM". Not CONUS inputs. |
+| `dev`, `v0.1.0`, `gh-pages` | The 0.1.0 code and rendered site, same content as `main` | Nothing additional |
+
+The Zenodo DOI in `vignettes/upstream-index.Rmd` (`10.5281/zenodo.21518730`) is for
+the upstream-index method, not the inputs.
+
+**Licences that apply to what we collect** (from `NOTICE`):
+
+| Source | Licence | Applies to |
+|---|---|---|
+| Lynker Spatial Reference Fabric (derived data) | CC BY-SA 4.0, credit "Lynker Corporation" | All domains |
+| TDX-Hydro (NGA) | CC BY-SA 4.0 | All domains except Hawaii and PRVI, including the CONUS reference |
+| HydroSHEDS v2 grids | CC BY 4.0 | All domains except Hawaii and PRVI. This supports rows 6 and 7 being HydroSHEDS v2. |
+| HydroLAKES v1.0 | CC BY 4.0 | Alaska lake polygons |
+| NHDPlus HR | US Government work, public domain | Hawaii, PRVI |
+
+CC BY-SA requires attribution and ShareAlike on adaptations, so a HydroShare
+resource holding these inputs should carry the attribution text from `NOTICE`.
+
+**Inference, not stated upstream:** the folder name `reference/v4/` suggests OWP
+intends to track the reference fabric the same way, but nothing on the branch says so.
+
 ### 9.1 Needed for the first goal (VPU 16, CONUS domain)
 
 | # | Manifest role (exact) | What it is | Example file name (illustrative) | Source of the example | Do we already hold something similar? |
 |---|---|---|---|---|---|
 | 1 | `input_manifest.json` | MD5 and size of every input, plus the tile list for each VRT | `input_manifest.json`; also `owp-inputs/national_inputs_manifest.json` | `run_vpu.R`, `hf_output_manifest` docs | No |
 | 2 | `reference_conus` | Reference fabric GeoPackage with `flowpaths` and `divides` for the CONUS domain (Lynker Reference Fabric) | `conus_reference.gpkg` | `vignettes/inputs.Rmd` | **No.** We hold v2.2 and v2.3 reference parquet per VPU (`superconus/v2.2/{divides,flowpaths,network}/vpuid_16.parquet`) and `superconus/reference_hydrofabric.gpkg`, but the v4 column names differ and the version is unconfirmed. |
-| 3 | `hydrolocations` | One GeoPackage of POINT hydrolocations with `hl_reference` (gages, assimilation and routing points), already snapped | `merged_hydrolocations.gpkg` (the checked set); `owp_gages.gpkg` (a raw input to `prepare_hydrolocations()`) | `check_hydrolocation_input`, `prepare_hydrolocations` docs | **Partly.** We hold `superconus/hydrolocations/vpuid_16.parquet`. v4 wants one gpkg and drops `wbin` types by default. |
+| 3 | `hydrolocations` | One GeoPackage of POINT hydrolocations with `hl_reference` (gages, assimilation and routing points), already snapped | **`OWP_specd_hydrolocations.gpkg`** (tracked by OWP in `reference/v4/hydrolocations/` on branch `dvc-hl-setup`; likely the v4 set, see 9.0); also `merged_hydrolocations.gpkg` (the checked set) and `owp_gages.gpkg` (a raw input to `prepare_hydrolocations()`) | `dvc-hl-setup` branch; `check_hydrolocation_input`, `prepare_hydrolocations` docs | **Partly.** We hold `superconus/hydrolocations/vpuid_16.parquet`. v4 wants one gpkg and drops `wbin` types by default. |
 | 4 | `fdr_conus` | D8 flow direction, NHDPlus V2.1, 30 m, as VRT **plus tiles** | `conus/fdr.vrt` | `vignettes/inputs.Rmd` | **Likely yes.** `NHDSnapshot/FDR/16/16a_fdr.tif`, `16b_fdr.tif` (DVC), VRT built by our `build_fdr_vrt` stage. Confirm it is the same NHDPlus V2.1 product. |
 | 5 | `fac_conus` | D8 flow accumulation, NHDPlus V2.1, 30 m, VRT plus tiles | `conus/fac.vrt` | `vignettes/inputs.Rmd` | **Likely yes.** `NHDSnapshot/FAC/16/16a_fac.tif`, `16b_fac.tif`. |
 | 6 | `fdr_conus_fallback` | Fallback flow direction where the primary grid cannot delineate a divide | `rasters/hydrosheds_v2/hydrosheds_conus_dir.vrt`; also matches pattern `*_dir_1s_*` (e.g. `na_dir_1s_v2.vrt`) | `tests/testthat/test-attribution-policy.R` | **No** |
@@ -274,6 +314,13 @@ Highest value, in order:
    channel table.
 5. **Confirm rows 3, 4, 5 and 9** are the same products v4 expects, rather than
    collecting again.
+
+Upstream documents no location (9.0), so this needs a request to OWP or Lynker.
+Useful asks: the DVC remote behind `OWP_specd_hydrolocations.gpkg`, and the
+staged bundle with `input_manifest.json`. Contacts visible in the upstream git
+history: Riley McDermott (`main`), the `dvc-hl-setup` authors (bolotinl,
+L-HernandezGonzalez, LilianaHernandez-NOAA), and Mike Johnson (Lynker, package
+author).
 
 ### 9.5 Questions to answer when collecting
 
