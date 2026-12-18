@@ -12,6 +12,21 @@ services:
     cpus: "8"
     ulimits:
       stack: 67108864
+  # hydrofabric v4 (NOAA-OWP/hydrofabric). Separate image from `hydrofabric`
+  # above so the v2.2 and v2.3 pipelines are unaffected.
+  hydrofabric-v4:
+    user: "1000:1000"
+    image: cuahsi/ciroh-hydrofabrics-hydrofabric-v4:dev
+    build:
+      context: ./ngen-workflow/
+      dockerfile: v4/Dockerfile
+    volumes:
+      - ./ngen-workflow:/ngen-workflow
+    working_dir: /ngen-workflow
+    mem_limit: 16g
+    cpus: "8"
+    ulimits:
+      stack: 67108864
   tippecanoe:
     build:
       context: .
