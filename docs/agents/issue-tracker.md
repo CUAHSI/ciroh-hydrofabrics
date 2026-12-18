@@ -131,9 +131,19 @@ Work on a Story in its own branch off the latest `main` (this repo has no `devel
 git checkout main && git pull && git checkout -b CAM-1449-diff-geopackage-routine
 ```
 
+### The `v4` long-lived branch
+
+Work for the hydrofabric v4.0 pipeline (Epic `CAM-1575` and its Stories) is the exception: it branches off `v4`, not `main`, and its PRs target `v4`. `v4` was created from `main` and holds the v4 pipeline until it is ready to merge back. Keep `v4` current by merging `main` into it.
+
+```sh
+git checkout v4 && git pull && git checkout -b CAM-1777-v4-docker-image
+```
+
+v4 work uses new paths (`pipelines/v4.0/`, `ngen-workflow/v4/`, `ngen-workflow/output/v4.0/`, `ngen-workflow/data/v4/`) and does not edit the v2.2 pipeline or its scripts.
+
 ## Pull requests (GitHub)
 
-PRs are opened on GitHub with `gh pr create --base main`, from a branch named as in **Branches** above. Put the Jira key in the PR title (e.g. `CAM-1449: Add geopackage diff routine`) so the PR can be traced back to its Story. When a PR is opened for a Story, transition the Story to `In Review`.
+PRs are opened on GitHub with `gh pr create --base main` (`--base v4` for Stories under `CAM-1575`), from a branch named as in **Branches** above. Put the Jira key in the PR title (e.g. `CAM-1449: Add geopackage diff routine`) so the PR can be traced back to its Story. When a PR is opened for a Story, transition the Story to `In Review`.
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_ When `yes`, triage external PRs with `gh pr view <n> --comments`, `gh pr diff <n>`, `gh pr comment`, `gh pr edit --add-label`/`--remove-label`, and `gh pr close`.
 
