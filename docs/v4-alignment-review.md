@@ -333,3 +333,42 @@ author).
   bundle root, so a per-VPU slice would need its own manifest.
 - Where each file is documented: this should be the HydroShare resource
   description, with a pointer from the root `README.md`.
+
+## Appendix A. Deferred Story drafts
+
+Two Stories from section 8 were deferred (2026-12-11) until the first VPU 16 run (CAM-1779) is done. Their drafts are kept here so they are not lost. They are not yet in Jira.
+
+### A.1 Run the minimal_attributes divide part and vaa on v4 output
+
+```text
+Goal: The v4 Build keeps the minimal_attributes divide attributes and the vaa (Noah-OWP) attributes, run on the v4-native NextGen GeoPackage.
+
+Done when:
+
+- The divide part of minimal_attributes (soil type, vegetation type, impervious surface and groundwater basin attributes) runs on ngen_vpu16.gpkg from v4. v4 already writes the channel attributes (flowpath-attributes and flowline-attributes) when nextgen_fabric() is given the RiverML table, so that part of the stage is dropped or reduced; the choice is recorded here.
+- The vaa stage runs on the v4 output, which still carries divide_id on its divides layer.
+- Both stages are added to pipelines/v4.0/dvc.yaml with their inputs (section 9.3 of docs/v4-alignment-review.md) and write to ngen-workflow/output/v4.0/.
+- Where hfngen::minimal_div_atts() or the vaa script fail on the v4 layer or column names, the cause and the fix are recorded.
+- Known vaa defects CAM-1761, CAM-1762 and CAM-1763 are not fixed here; the result notes whether they still apply on v4 output.
+
+Context: v4 has no counterpart for these divide attributes. Requires hfngen and zonal in the image used to run them (see the v4 Docker image Story).
+
+Blocked by: the VPU 16 end-to-end run Story.
+```
+
+### A.2 Decide whether to keep a reconcile shim or publish the v4-native schema
+
+```text
+Goal: We decide whether the v4 pipeline keeps a reconcile stage that converts v4 output to the v2.2 schema, or publishes the v4-native schema, and we know what each choice breaks.
+
+Done when:
+
+- The consumers of our reconcile output are listed with what each reads: the Consistency Checks, the subsetter and viewer (parquet and PMTiles export), and any ngen or NGIAB use.
+- For each, we record whether it can read the v4-native schema (flowpath_id, flowpath_toid, mainstem_id, nexus_toid, fp- / nex- / tnx- ids, the v4 network layer) with no change, with a small change, or not at all. The schema differences are in section 4 of docs/v4-alignment-review.md.
+- The decision is recorded as an ADR under docs/adr/ (shim, native schema, or both), with the reasons and the follow-up work it implies.
+- Follow-up Stories are proposed for the chosen option. This Story builds nothing.
+
+Why: the output schema is the main integration risk. Everything downstream of our reconcile stage assumes the v2.2 shape.
+
+Blocked by: the VPU 16 end-to-end run Story, because the decision needs real v4 output to test consumers against.
+```
